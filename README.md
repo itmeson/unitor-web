@@ -32,29 +32,53 @@ answer filled in. The `#` lines label the first and last cards.
 
 ## Input syntax
 
+The whole syntax in one sentence:
+
+> A card is **`value unit`**, optionally **`value unit / value unit`**.
+> The value can be arithmetic; wrap it in parentheses if it starts with
+> a constant's name. The unit can be compound (`kg*m/s^2`).
+
+That works because a **value** always starts with a digit, `.`, `-` or
+`(`, and a **unit** always starts with a letter. So a `/` begins a
+denominator exactly when a number follows it, and otherwise belongs to a
+compound unit. **Whitespace is not significant** — `5km` and `5 km` are
+the same card, and so are `1 hr/60 min` and `1 hr / 60 min`.
+
 Each non-empty, non-comment line is a factor (one card); the result card
 is computed automatically. `---` lines or two or more consecutive blank
 lines split the textarea into independent blocks, each with its own
 result card.
 
 - **Basic quantity:** `5 km`, `9.8 m/s^2`, `0.5 kg*m^2/s^2`. `*` is
-  unit-level multiplication, `/` (with no spaces) is unit-level division.
-- **Fraction card:** ` / ` with spaces on both sides splits a line into
-  numerator and denominator: `1.609 km / 1 mi`.
-- **Expression card:** backtick-delimited arithmetic in the numerator or
-  denominator: `` `4*pi*6.4^2` m^2 ``. Constants `pi`, `π`, and `e` are
-  recognised. The factor card shows the pretty-printed expression
-  (`4·π·6.4²`); the result card resolves to the number.
+  unit-level multiplication, `/` followed by a unit is unit-level
+  division.
+- **Fraction card:** a `/` followed by a *number* splits a line into
+  numerator and denominator: `1.609 km / 1 mi`. Spaces around it are
+  optional.
+- **Expression card:** arithmetic in the value, no wrapper needed:
+  `4*pi*6.4^2 m^2`. Constants `pi`, `π`, and `e` are recognised. The
+  factor card shows the pretty-printed expression (`4·π·6.4²`); the
+  result card resolves to the number. Use parentheses when the value
+  *starts* with a constant — `(pi) m^2` — since a leading letter would
+  otherwise read as a unit. Backticks (`` `4*pi*6.4^2` m^2 ``) still
+  work and are how this was written before; they are no longer needed.
 - **Scientific notation:** `3*10^8` parses as 3 × 10⁸ and displays the same
   way on the card.
-- **Bare dimensionless numerators:** `1 / 5 km` is valid — the numerator
-  is just `1`.
+- **Bare dimensionless numerators:** `1 / 5 km` is valid, and so is
+  `/ 5 km` — an omitted numerator means 1.
+- **Reserved:** a line starting with `+`, or with `-` followed by a
+  space, is held for a future card-addition syntax and reports an error
+  rather than being read as a sign. `-5 m` is an ordinary negative
+  quantity.
 - **Labels:** a `# label` line immediately before a factor attaches a
   caption above that card. A trailing `# label` at the end of a block
   (with no factor after it) labels the result card.
 
 Parse errors are reported per-line below the preview; one bad line
-doesn't break the rest of the block.
+doesn't break the rest of the block. Where Unitor can tell what you
+meant, the message names the fix and an **Apply fix** button rewrites
+the line for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
+`.2 m/s` → `0.2 m/s`, and a pasted `−` (typographic minus) → `-`.
 
 ## Interactive features
 
@@ -68,6 +92,22 @@ doesn't break the rest of the block.
 - **Flip buttons (⇅).** Each factor card has a small flip button that
   swaps its numerator and denominator and rewrites the corresponding
   source line.
+- **Paste repair.** Pasting from a document, PDF or search result
+  silently converts typographic characters the parser can't read —
+  `−` (U+2212) to `-`, `×` and `·` to `*`, `m²` to `m^2`, non-breaking
+  spaces, `½` to `0.5` — and says what it changed. Paste
+  `3 × 10⁸ m/s` out of a textbook and the card renders `3 × 10⁸` back.
+  Runs on paste only, never while typing.
+- **Tidy.** A header button that rewrites the source in canonical
+  spacing (`5km` → `5 km`, `1 hr/60 min` → `1 hr / 60 min`, `/ 5 km` →
+  `1 / 5 km`) without changing what anything means — `3*10^8` stays
+  `3*10^8`. Lines that don't parse are left alone.
+- **Syntax help.** A header popover with the one-sentence rule and ten
+  worked examples.
+- **Explained errors with one-click fixes.** Parse failures are named
+  in plain language rather than reported as "could not parse quantity",
+  and carry a stable code, a column, and — where the intent is
+  guessable — a corrected line applied by an **Apply fix** button.
 - **Copy buttons (⧉).** Each card has a copy button that inserts the
   card's source at the textarea cursor. Result cards synthesize a
   parseable factor line from the rounded value and residual units.
@@ -138,6 +178,10 @@ src/
   compute.ts     — slot-based cancellation with pair IDs
   format.ts      — formatResultValue, superscript, prettyPrintExpression,
                    serializeResultAsFactorLine
+  diagnostics.ts — parse-failure explanations and suggested fixes
+  corpus.ts      — regression fixture: every documented example, plus
+                   intended-change and guard cases
+  corpus-snapshot.ts — GENERATED pin of current behaviour
   expression.ts  — recursive-descent evaluator for backtick expressions
   library.ts     — pure in-memory library store (add, remove, has,
                    import/export, URL encode/decode)

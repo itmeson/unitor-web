@@ -52,14 +52,22 @@ A "block" is the text the user types. Each non-empty, non-comment
 line is a **factor** (one card in the chain). The result card is
 computed automatically.
 
+### The rule
+
+A card is `value unit`, optionally `value unit / value unit`. A **value**
+starts with a digit, `.`, `-` or `(`; a **unit** starts with a letter.
+A `/` begins a denominator exactly when a value follows it. Whitespace
+is insignificant.
+
 ### Basic quantity
 
 ```
 5 km
 ```
-A number followed by an optional unit expression. The unit expression
-uses `*` for multiplication and `/` for unit-level division (no
-spaces around `/`).
+A value followed by an optional unit expression. The unit expression
+uses `*` for multiplication and `/` for unit-level division. Spaces
+around the operators are optional; a space *inside* a term is not
+(`kg m` is an error, not the unit `kgm`).
 
 ```
 9.8 m/s^2

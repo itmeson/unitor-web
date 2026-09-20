@@ -91,33 +91,186 @@
   options segment default to 3. Harness covers format, serialize,
   and compress round-trip with non-default values.
 
+- **Syntax revision for the new term (Sept 2026).** Five steps from
+  `STUDENT-FEEDBACK-PLAN.md`, which analyses student feedback after the
+  first term of classroom use and finds that four of the six reported
+  issues — spaces, explicit `1`s, backticks, and leading decimal points
+  like `.2 m/s` — are one problem with one fix.
+
+  - *Corpus regression fixture* (`src/corpus.ts`, `src/corpus-snapshot.ts`,
+    `npm run test:update-corpus`). 57 entries: every source example in
+    the README, CONTEXT and tutorials, document-structure cases, the
+    inputs the grammar change was meant to start accepting, and guards
+    that must keep failing. `describeDocument` reduces each to a
+    deterministic description including **cancellation pair IDs**, so a
+    change in *which* unit cancels against which is caught, not just the
+    final value. The harness labels a moved entry "EXPECTED CHANGE"
+    (tagged in `corpus.ts`) or "UNEXPECTED — a regression"; regeneration
+    is a separate command from `npm test` on purpose, because a fixture
+    that auto-heals on failure is worthless.
+
+  - *Explained errors with one-click fixes* (`src/diagnostics.ts`). 14
+    named diagnostic codes replacing three generic messages, each with a
+    student-facing explanation, a column, and usually a corrected line
+    that `RenderCallbacks.onFix` applies through the same splice path as
+    ⇅. `parseLine` returns a `Diagnostic` rather than a string — use the
+    exported `isFactor` to discriminate.
+
+    The parser hands the diagnostic layer a `canParse` oracle, so **a
+    suggestion is never offered unless it parses**. That is structural,
+    not incidental: a sweep of 21 malformed inputs found 8 whose fix
+    produced a second, unrelated error, and the hand-written test table
+    had missed every one. One bounded level of chaining turns doubly
+    broken input into a single click (`2·5 m` → `` `2*5` m ``).
+
+  - *The unified grammar change*. `QUANTITY_RE` is gone. Its replacement,
+    `splitValueAndUnit`, takes the longest prefix that evaluates as
+    arithmetic *and* leaves a valid unit expression — one rule
+    subsuming every case the old regex special-cased plus several it
+    rejected. `splitOnLineLevelDivision` decides fraction-vs-compound by
+    whether a *value* follows the `/`, not by whitespace.
+
+    Verified as a pure widening: all documented examples, structure
+    cases and guards unchanged; only entries tagged `expectedToChange`
+    moved; nothing reported UNEXPECTED.
+
+  - *Paste normalisation* (`src/normalize.ts`). Repairs pasted
+    typography — U+2212, `×`, `·`, `÷`, superscript runs, NBSP, vulgar
+    fractions — on the textarea's `paste` event. Paste `3 × 10⁸ m/s`
+    from a textbook and the card renders `3 × 10⁸` back.
+
+  - *Tidy and syntax help.* `tidyLine`/`tidyDocument` canonicalise
+    spacing textually; a header popover carries the one-sentence rule
+    and ten examples.
+
+  Four decisions taken during the work are worth not relitigating:
+
+  1. **Bare unit lines stay errors.** `mile` does *not* become a 1-mile
+     card. The students' complaint was the `1` in `1609 meters / 1 mile`,
+     which the slash rule removes on its own; letting any bare word
+     parse would turn a stray note ("answer", "speed") into a silent
+     card. Implicit 1 survives only for an omitted numerator (`/ 5 km`).
+  2. **A line-leading `+`, or `-` followed by a space, is reserved.**
+     The one place whitespace still carries meaning, and it earns the
+     exception: otherwise `- 10 mi/hr` silently multiplies by a negative
+     instead of reporting that addition isn't supported. A silent wrong
+     answer is the worst outcome for a teaching tool. `-5 m` without the
+     space is still an ordinary negative quantity.
+  3. **Normalisation runs on paste, never on input.** The preview
+     re-parses every keystroke and `.2` is a prefix of `.25`, so a
+     normaliser running while typing would corrupt input mid-word. It is
+     also silent, unlike every other repair in the app, because nobody
+     *chose* U+2212 — a PDF did. There is no convention to teach.
+  4. **Tidy is textual, not parse-and-reserialize.** The obvious
+     implementation would rewrite `3*10^8 m/s` as `300000000 m/s`,
+     destroying the notation students are learning.
+
+  Unplanned bonuses: values may contain spaces when unambiguous
+  (`4 * pi * 6.4^2 m^2`), and unit expressions tolerate spaces around
+  their operators (`mi / hr`) while still rejecting a space *inside* a
+  term (`kg m` stays an error, not the unit `kgm`).
+
+- **Line numbers and error placeholders.** A scroll-synced gutter beside
+  the textarea, with the cursor's line marked. Soft wrap is off
+  (`wrap="off"` plus `white-space: pre`) so one logical line is always
+  one visual row — without that the numbers drift. Lines that fail to
+  parse now render a dashed placeholder card *in position*, labelled
+  with their line number, so the card sequence always matches the source
+  sequence; previously a broken line vanished and every later card
+  shifted left.
+
 ### In progress / next
-- Next feature: TBD. Candidates are Clear-all + Reset-to-example
-  buttons, unit-compatible card addition, or preloaded starter
-  libraries per discipline. Revisit once the URL-only model has some
-  classroom use.
+
+- **Nothing in flight.** The syntax revision shipped complete. The next
+  move is classroom use: the change is large and the corpus can only
+  prove that behaviour didn't regress, not that students find the new
+  rules easier.
+
+- **Issue 1 — "calculations on cards is not intuitive" — still
+  undiagnosed.** The one piece of student feedback not yet acted on,
+  because it isn't clear what they meant. `STUDENT-FEEDBACK-PLAN.md` §1
+  ranks five readings against the code and gives three 20-minute probes
+  to tell them apart. Do the observation before building anything.
+
+  The likeliest reading is that the *arithmetic* is invisible: the cards
+  show unit bookkeeping beautifully and numeric bookkeeping not at all.
+  If so the fix is small — `compute()` already walks the factors in
+  order doing exactly that multiplication, so returning the ordered
+  `(value, side)` list lets the result card show `5 × 1609 ÷ 60 ÷ 60 =
+  1.34`. Roughly half a day, and worth building even if that is not what
+  they meant.
+
+- **Tutorial rewrites.** `tutorials/*.html` still teach the old syntax —
+  everything in them remains valid, but they present backticks and
+  mandatory spacing as though required. Deferred deliberately, not
+  forgotten. The README, CONTEXT and the in-app syntax popover are all
+  current, so a student who reads any of those gets the new story.
+
+### Under consideration
+
+- **Learning mode.** Cancellation currently appears the instant the
+  source parses, which does the pedagogically valuable part *for* the
+  student. Full brief in `STUDENT-FEEDBACK-PLAN.md` §5, including why
+  this is a render-layer change rather than a model one: `compute()`
+  already holds every cancellation as a `pairId`, so learning mode needs
+  only to withhold the answer and validate a claim against it. Four
+  mechanisms sketched, click-to-pair the strongest, ~2–4 days.
+
+- **Card addition and subtraction with unit-compatibility errors.** The
+  syntax is already carved out — a line-leading `+` or `- ` is reserved
+  and currently reports "chains multiply; addition isn't supported yet".
+  The pedagogically valuable part is the error, not the arithmetic:
+  "cannot add mi/hr to km" shows a student *why* it's wrong.
+
+- **Named physical constants** (c, g, h, k_B, …); today only `pi`, `π`,
+  `e`. Decide the spelling before building: a bare `g` is ambiguous with
+  grams, so these need an explicit marker (`@c`, `$c`) or they become
+  backticks-by-another-name — a syntax nobody can guess from examples.
+
+- **Parentheses in unit expressions.** Now has a conflict to resolve
+  first: `/(` is reserved for "denominator starting with a parenthesised
+  value", since a value may start with `(`. Unit grouping would need a
+  different spelling.
+
+- **Retiring the unreachable diagnostics.** Six codes no longer fire
+  because their inputs simply parse. They are harmless and act as
+  regression sentinels; revisit after a term of use.
+
+- **Backticks.** Deprecated but still accepted, and kept that way
+  indefinitely so every URL and tutorial written before the change keeps
+  working. There is no reason to remove them.
+
+- **Typed (not pasted) Unicode.** Normalisation only runs on paste, so
+  `×` and `²` typed directly, or arriving inside a shared URL, are still
+  errors — with a diagnostic that names them. Decide whether the parser
+  should accept them natively rather than widening normalisation to
+  input, which the `.2`/`.25` prefix problem rules out.
+
+- **Gutter and long lines.** Soft wrap is off so the numbers stay
+  aligned, which means a long line scrolls horizontally. Factor lines
+  are short so this should be rare; watch for it on Chromebooks.
+
+- **Error message placement.** Placeholder cards carry the line number
+  and the full message as a tooltip, with the message itself still
+  listed below the preview. If students don't connect the two, consider
+  moving the message into the card.
 
 ### Later
+
 - **Clear-all button.** Wipe the textarea and library in one click
-  (navigating to a bare `?doc` URL). Needs a confirm prompt since
-  it's destructive. Recents will still contain the prior state so
-  recovery remains one click away.
-- **Tutorial / walkthrough links.** The bare URL is now a blank
-  calculator — there is no built-in demo. If we want an onboarding
-  path, ship it as a distinct URL (or a small set of them) whose
-  `#source` seeds a worked example. Could link from a "Help" button
-  in the header or from a first-run hint.
-- Card addition and subtraction with unit-compatibility errors
+  (navigating to a bare `?doc` URL). Needs a confirm prompt since it's
+  destructive. Recents will still contain the prior state so recovery
+  remains one click away.
+- **Tutorial / walkthrough links.** The bare URL is a blank calculator;
+  there is no built-in demo. An onboarding path would ship as a distinct
+  URL whose state seeds a worked example, linked from the header.
 - Export: copy as text, save as PDF, paste into Google Docs
-- Named physical constants (c, g, h, k_B, …); today only `pi`, `π`, `e`
-- Literal `×` accepted as a multiplier in source
-- Unicode superscripts accepted in source
-- Parentheses in unit expressions
 - Fractional unit exponents
 - Minimum sig figs derived from inputs (the configurable sig-fig count
   is a ceiling; add a floor)
 - Strict-teaching sig-figs mode (display exactly the min sig figs of
   the inputs)
+- Preloaded starter libraries per discipline
 - Inline rendering inside the textarea (would require swapping the
   plain `<textarea>` for a code-editor component; lower value now that
   the side preview is already live)
@@ -158,28 +311,54 @@ outputs:
 Start with the text / markdown option since it's cheapest and covers
 the common "paste into doc" flow.
 
-### Expression cards — follow-ups
-Backtick-delimited expressions work: `` `4*pi*6.4^2` m^2 `` evaluates
-at parse time and the pretty-printed formula (`4·π·6.4²`) is shown on
-the factor card. Follow-ups:
+### Expression cards — status
 
-- Add more named constants (c, g, h, k_B, …). Today only `pi`, `π`,
-  and `e` are supported.
-- Consider a small fraction or sub/superscript layout for complex
-  pretty-printed expressions instead of flat inline text.
+Arithmetic in the value needs no wrapper: `4*pi*6.4^2 m^2` parses, and
+the factor card shows the pretty-printed `4·π·6.4²`. Backticks still
+work and are kept indefinitely for old URLs and tutorials, but nothing
+requires them.
 
-### Number notation in parser — remaining niceties
-Scientific notation `3*10^8` is parsed and rendered as `3 × 10⁸`.
+Values may contain spaces where unambiguous (`4 * pi * 6.4^2 m^2`) and
+parentheses group freely (`(4/3)*pi*6.4^3 m^3`).
+
+The one remaining restriction: a value may not *start* with a constant's
+name, because a leading letter reads as a unit. `pi m^2` is an error
+that suggests `(pi) m^2`. This is also why named physical constants need
+an explicit marker before they ship — see "Under consideration".
+
+### Number notation in parser — status
+
+Handled: scientific notation (`3*10^8`, displayed `3 × 10⁸`), leading
+decimal points (`.2`), trailing ones (`2.`), signs, `1e5`, and any
+arithmetic the evaluator accepts. There is now exactly one definition of
+a number, in `expression.ts`; the parser's duplicate is gone, which is
+what made `.2 m/s` fail while `` `.2` m/s `` worked.
+
 Still open:
 
-- Accept a literal `×` as a multiplier (so `3 × 10^8` also works).
-- Accept Unicode superscript digits directly in source.
+- A literal `×` or a Unicode superscript is repaired on *paste* but is
+  still an error if typed directly or if it arrives inside a shared URL.
+  Widening the normaliser to run on input is ruled out (it would corrupt
+  text mid-keystroke), so the choice is whether the parser accepts them
+  natively.
+- Thousands separators stay an error by design: `1,609` means
+  one-and-a-bit in much of the world, so Unitor asks rather than
+  guessing, via a one-click "did you mean 1609?" fix.
 
 ### Compound units — remaining follow-ups
-Compound unit expressions (`kg*m/s^2`, `m^2`, …) work. Not yet
-addressed:
 
-- Parentheses in unit expressions (currently strictly left-to-right).
+Compound unit expressions (`kg*m/s^2`, `m^2`) work, and whitespace
+around their operators is now insignificant (`mi / hr` is the same as
+`mi/hr`). Whitespace *inside* a term is still an error: `5 kg m` has no
+operator joining the units and must not silently become `kgm`.
+
+Not yet addressed:
+
+- **Parentheses in unit expressions.** Blocked on a naming conflict: a
+  `/` followed by `(` already means "denominator starting with a
+  parenthesised value", since values may start with `(`. Unit grouping
+  needs a different spelling, and the decision should be made before
+  anyone relies on either reading.
 - Fractional exponents (only integers today).
 
 ### Stored conversion factors — status
@@ -280,19 +459,29 @@ Follow-ups deferred:
   the cross-device story.
 
 ### Card addition and subtraction
-Extend block syntax so some lines combine additively. Today every line
-is a multiplicative factor. Possible syntax:
+
+Today every line is a multiplicative factor. The syntax for this feature
+is already reserved: a line beginning with `+`, or with `-` followed by a
+space, does not parse and reports "Unitor chains multiply — adding and
+subtracting cards isn't supported yet".
+
+That reservation exists for a specific reason. Once values could carry a
+sign, `- 10 mi/hr` would otherwise parse as *negative ten*, so a student
+who meant subtraction would silently get a multiplication by a negative
+rather than an error. Both sides are pinned in the corpus
+(`guard-leading-minus-reserved`, `guard-negative-value-still-parses`).
+
+Possible syntax:
 
 ```
 60 mi / hr
 + 10 mi / hr
 ```
-Result: 70 mi/hr.
 
-**Unit compatibility** is the pedagogically valuable part: show an
-error ("cannot add mi/hr to km — incompatible units") when dimensions
-don't match. Students *see* why it's wrong rather than getting a
-nonsense number.
+**Unit compatibility is the pedagogically valuable part**: show an error
+("cannot add mi/hr to km — incompatible units") when dimensions don't
+match, so students *see* why it's wrong rather than getting a nonsense
+number.
 
 Design questions:
 - Can multiplicative chains and additive operations mix in one block?

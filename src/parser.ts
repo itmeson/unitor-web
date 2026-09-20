@@ -1,5 +1,6 @@
 import { superscript, prettyPrintExpression } from './format';
 import { evaluateExpression } from './expression';
+import { Diagnostic, ParserOracle, diagnoseLine } from './diagnostics';
 
 export interface UnitTerm {
 	symbol: string;
@@ -33,10 +34,15 @@ export interface Factor {
 	label?: string;
 }
 
-export interface ParseError {
+/**
+ * A parse failure, located in the document and — where the cause could
+ * be guessed — carrying a corrected line the UI can apply in one click.
+ * Extends `Diagnostic` (see `diagnostics.ts`) with its position.
+ */
+export interface ParseError extends Diagnostic {
+	/** 1-based line number within the full document. */
 	line: number;
 	raw: string;
-	message: string;
 }
 
 export interface ParseResult {
@@ -45,12 +51,6 @@ export interface ParseResult {
 	/** Label from a trailing `# label` line (no factor after it). */
 	resultLabel?: string;
 }
-
-// A quantity is: <number>[ *10^<exp>][ <unit-expression>]
-// The unit expression is a single no-whitespace token; it's further
-// parsed by `parseUnitExpression` below.
-const QUANTITY_RE =
-	/^\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)(?:\s*\*\s*10\s*\^\s*(-?\d+))?(?:\s+(\S+))?\s*$/;
 
 // A single unit term: `symbol` or `symbol^integer` (integer may be signed).
 const UNIT_TERM_RE = /^([A-Za-z][A-Za-z_-]*)(?:\^(-?\d+))?$/;
@@ -91,8 +91,13 @@ export function parseUnitExpression(text: string): UnitTerm[] | null {
 			else return null;
 			continue;
 		}
-		const termText = parts[i] ?? '';
+		const termText = (parts[i] ?? '').trim();
 		if (!termText) return null;
+		// Whitespace around the operators is insignificant ("mi / hr"),
+		// but whitespace *inside* a term is not: "kg m" has no operator
+		// joining it and must stay an error rather than silently
+		// becoming a unit called "kgm".
+		if (/\s/.test(termText)) return null;
 		const term = parseUnitTerm(termText);
 		if (!term) return null;
 		collected.push({ symbol: term.symbol, exponent: term.exponent * sign });
@@ -113,11 +118,73 @@ export function parseUnitExpression(text: string): UnitTerm[] | null {
 	return out;
 }
 
+/**
+ * Does this text begin a value (as opposed to a unit)?
+ *
+ * The single fact the whole grammar rests on: a value starts with a
+ * digit, a decimal point, a sign, or an opening parenthesis; a unit
+ * starts with a letter. Nothing else has to be disambiguated by
+ * whitespace.
+ */
+function startsValue(text: string): boolean {
+	const t = text.trimStart();
+	const ch = t[0];
+	if (ch === undefined) return false;
+	return /[0-9.\-+(]/.test(ch) || ch === '`';
+}
+
+/** Scientific notation written the long way, preserved for display. */
+const SCI_NOTATION_RE = /^(-?\d+(?:\.\d+)?)\s*\*\s*10\s*\^\s*(-?\d+)$/;
+
+/** A number needing no pretty-printing. */
+const PLAIN_NUMBER_RE = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
+ * Work out how a quantity's text divides into a value and a unit.
+ *
+ * Rather than matching one fixed number shape, this takes the longest
+ * prefix that evaluates as arithmetic *and* leaves a valid unit
+ * expression behind. That one rule subsumes every case the old
+ * `QUANTITY_RE` handled specially, and several it rejected:
+ *
+ *   5 km          -> 5          | km
+ *   5km           -> 5          | km      (no space needed)
+ *   .2 m/s        -> 0.2        | m/s     (leading decimal point)
+ *   3*10^8 m/s    -> 300000000  | m/s     (was a special case)
+ *   4*pi*6.4^2 m^2-> 514.7...   | m^2     (needed backticks before)
+ *   (4/3)*pi r^3  -> 4.18...    | r^3
+ *
+ * Longest-first matters: for `1e5 m` the value is `1e5`, not `1`.
+ *
+ * A unit can only ever be swallowed into the value when it collides
+ * with one of the evaluator's three constants (`pi`, `π`, `e`) *and*
+ * sits where an operand is expected — `5*e` is arithmetic, `5 e` is
+ * five of a unit called "e". That is the entire ambiguity surface.
+ */
+function splitValueAndUnit(text: string): { value: number; raw: string; unitText: string } | null {
+	for (let end = text.length; end > 0; end--) {
+		const candidate = text.slice(0, end);
+		// Cheap rejects before the evaluator: a prefix ending mid-number
+		// or mid-operator can't be a complete value.
+		const last = candidate[end - 1];
+		if (last !== undefined && /[*^+\-/(]/.test(last)) continue;
+		const value = evaluateExpression(candidate);
+		if (value === null) continue;
+		const unitText = text.slice(end).trim();
+		const units = parseUnitExpression(unitText);
+		if (units === null) continue;
+		return { value, raw: candidate.trim(), unitText };
+	}
+	return null;
+}
+
 function parseQuantity(text: string): Quantity | null {
 	const trimmed = text.trim();
 	if (!trimmed) return null;
 
-	// Backtick-delimited expression form: `<expr>`[ <unit>]
+	// Backtick-delimited expression form: `<expr>`[ <unit>]. Kept as an
+	// alias for plain parentheses so every URL and tutorial written
+	// before the grammar change still parses. Deprecated, not removed.
 	if (trimmed.startsWith('`')) {
 		const closeIdx = trimmed.indexOf('`', 1);
 		if (closeIdx === -1) return null;
@@ -127,29 +194,38 @@ function parseQuantity(text: string): Quantity | null {
 		const rest = trimmed.slice(closeIdx + 1).trim();
 		const units = parseUnitExpression(rest);
 		if (units === null) return null;
-		// Show the pretty-printed formula on the factor card.
 		return { value, units, displayValue: prettyPrintExpression(exprText) };
 	}
 
-	const m = trimmed.match(QUANTITY_RE);
-	if (!m) return null;
-	const mantissa = Number(m[1]);
-	if (!Number.isFinite(mantissa)) return null;
+	// A unit with no value is not a quantity. Allowing it would mean any
+	// stray word ("answer", "speed") silently became a 1-of-that-unit
+	// card instead of an error; the diagnostic layer offers "1 mile" as
+	// a one-click fix instead.
+	if (!startsValue(trimmed)) return null;
 
-	let value = mantissa;
-	let displayValue: string | undefined;
-	if (m[2] !== undefined) {
-		const exp = Number(m[2]);
-		if (!Number.isFinite(exp)) return null;
-		value = mantissa * Math.pow(10, exp);
-		displayValue = `${m[1]} × 10${superscript(exp)}`;
-	}
-
-	const unitText = m[3] ?? '';
-	const units = parseUnitExpression(unitText);
+	const split = splitValueAndUnit(trimmed);
+	if (split === null) return null;
+	const units = parseUnitExpression(split.unitText);
 	if (units === null) return null;
 
-	return { value, units, displayValue };
+	return {
+		value: split.value,
+		units,
+		displayValue: displayFor(split.raw),
+	};
+}
+
+/**
+ * How the value should read on the card. Plain numbers show as
+ * themselves; `3*10^8` keeps its familiar `3 × 10⁸` form; anything else
+ * is pretty-printed as the formula the student typed (`4·π·6.4²`) —
+ * which used to require backticks to reach.
+ */
+function displayFor(rawValue: string): string | undefined {
+	const sci = rawValue.match(SCI_NOTATION_RE);
+	if (sci) return `${sci[1]} × 10${superscript(Number(sci[2]))}`;
+	if (PLAIN_NUMBER_RE.test(rawValue)) return undefined;
+	return prettyPrintExpression(rawValue);
 }
 
 /**
@@ -161,16 +237,29 @@ function splitOnLineLevelDivision(line: string): string[] {
 	const parts: string[] = [];
 	let start = 0;
 	let inBacktick = false;
+	let depth = 0;
 	for (let i = 0; i < line.length; i++) {
 		const ch = line[i];
 		if (ch === '`') {
 			inBacktick = !inBacktick;
 			continue;
 		}
-		if (inBacktick || ch !== '/') continue;
-		const prev = line[i - 1];
-		const next = line[i + 1];
-		if (prev && /\s/.test(prev) && next && /\s/.test(next)) {
+		if (inBacktick) continue;
+		if (ch === '(') {
+			depth++;
+			continue;
+		}
+		if (ch === ')') {
+			depth = Math.max(0, depth - 1);
+			continue;
+		}
+		if (ch !== '/' || depth > 0) continue;
+		// The rule: a "/" begins a denominator exactly when a *value*
+		// follows it, because only a quantity can go there. A letter
+		// after it means a unit, so the "/" belongs to a compound unit
+		// expression instead. Whitespace plays no part — which is the
+		// whole point of the change (STUDENT-FEEDBACK-PLAN.md §2).
+		if (startsValue(line.slice(i + 1))) {
 			parts.push(line.slice(start, i).trim());
 			start = i + 1;
 		}
@@ -179,30 +268,153 @@ function splitOnLineLevelDivision(line: string): string[] {
 	return parts;
 }
 
-export function parseLine(line: string, sourceLine: number): Factor | string {
+/**
+ * Parse one line into a factor, or explain why it isn't one.
+ *
+ * Returns a `Diagnostic` rather than a bare message string so callers
+ * can offer the suggested fix. Use `isFactor` to discriminate.
+ */
+/** The dimensionless 1 an omitted numerator stands for. */
+function implicitOne(): Quantity {
+	return { value: 1, units: [] };
+}
+
+function tryParseFactor(line: string, sourceLine: number): Factor | null {
 	const trimmed = line.trim();
-	if (!trimmed) return 'empty line';
+	if (!trimmed) return null;
+
+	// A leading "+", or "-" followed by a space, is reserved for a future
+	// card-arithmetic syntax and must not be read as a value's sign.
+	//
+	// This is the one place a space still carries meaning, and it earns
+	// the exception: without it a student writing
+	//     60 mi/hr
+	//     - 10 mi/hr
+	// meaning subtraction would silently get 60 × -10 = -600 mi^2/hr^2
+	// rather than an error saying addition isn't supported. A silent
+	// wrong answer is the worst outcome for a teaching tool. "-5 m" with
+	// no space is still an ordinary negative quantity.
+	if (trimmed.startsWith('+') || /^-\s/.test(trimmed)) return null;
 
 	// Line-level division requires whitespace on both sides of the `/`.
 	// This distinguishes it from unit-level division like `m/s^2`, and
 	// we skip any `/` inside backtick-delimited expressions.
 	const parts = splitOnLineLevelDivision(trimmed);
 	if (parts.length === 1) {
-		const text = parts[0] ?? '';
-		const q = parseQuantity(text);
-		if (!q) return `could not parse quantity: "${text}"`;
-		return { numerator: q, raw: line, sourceLine };
-	}
-	if (parts.length === 2) {
+		const q = parseQuantity(parts[0] ?? '');
+		if (q) return { numerator: q, raw: line, sourceLine };
+	} else if (parts.length === 2) {
+		// An omitted numerator means 1: "/ 5 km" is "1 / 5 km". The
+		// denominator always starts with a value by construction — the
+		// splitter only treats "/" as line-level when one follows — so
+		// there is no matching case on that side.
 		const numText = parts[0] ?? '';
-		const denText = parts[1] ?? '';
-		const num = parseQuantity(numText);
-		const den = parseQuantity(denText);
-		if (!num) return `could not parse numerator: "${numText}"`;
-		if (!den) return `could not parse denominator: "${denText}"`;
-		return { numerator: num, denominator: den, raw: line, sourceLine };
+		const num = numText === '' ? implicitOne() : parseQuantity(numText);
+		const den = parseQuantity(parts[1] ?? '');
+		if (num && den) return { numerator: num, denominator: den, raw: line, sourceLine };
 	}
-	return `expected at most one " / " per line, got ${parts.length - 1}`;
+	return null;
+}
+
+/**
+ * What the diagnostic layer is allowed to know about the parser.
+ *
+ * `canParse` routes through `tryParseFactor`, which never calls the
+ * diagnostics — so using it to validate a suggested fix cannot recurse.
+ */
+const ORACLE: ParserOracle = {
+	canParse: (candidate) => tryParseFactor(candidate, 0) !== null,
+	split: (candidate) => splitOnLineLevelDivision(candidate.trim()),
+};
+
+export function parseLine(line: string, sourceLine: number): Factor | Diagnostic {
+	const parsed = tryParseFactor(line, sourceLine);
+	if (parsed) return parsed;
+	// Anything that didn't parse goes to the diagnostic layer, which
+	// gets the same `parts` the parser used so the two can't disagree
+	// about where the line-level division was.
+	return diagnoseLine(line, splitOnLineLevelDivision(line.trim()), ORACLE);
+}
+
+/**
+ * Rewrite a line into canonical spacing, leaving its meaning alone.
+ *
+ * Deliberately textual. The obvious implementation — parse the line and
+ * serialize the result — would silently turn `3*10^8 m/s` into
+ * `300000000 m/s` and `4*pi*6.4^2 m^2` into a bare number, destroying
+ * the very notation the student is learning to write. So this keeps the
+ * value token exactly as typed and only adjusts the whitespace around
+ * it.
+ *
+ * Canonical form:
+ *   - one space between a value and its unit
+ *   - no spaces inside a unit expression (`kg*m/s^2`)
+ *   - spaces around a line-level `/` (`1 hr / 60 min`)
+ *   - an omitted numerator written out as `1`
+ *
+ * A line that doesn't parse is returned untouched: tidying broken input
+ * would move the error around while the student is still reading it.
+ * Comment lines, separators and blank lines are likewise left alone.
+ */
+export function tidyLine(line: string): string {
+	const trimmed = line.trim();
+	if (!trimmed) return line;
+	if (trimmed.startsWith('#') || /^-{3,}$/.test(trimmed)) return line;
+	if (tryParseFactor(line, 0) === null) return line;
+
+	const parts = splitOnLineLevelDivision(trimmed);
+	const tidied: string[] = [];
+	for (let i = 0; i < parts.length; i++) {
+		const part = (parts[i] ?? '').trim();
+		if (part === '') {
+			// The implicit numerator, written out. Making it explicit is
+			// the one place tidying adds something rather than removing it.
+			tidied.push('1');
+			continue;
+		}
+		tidied.push(tidyQuantity(part));
+	}
+	return tidied.join(' / ');
+}
+
+/** Canonical spacing for one side of a line-level division. */
+function tidyQuantity(text: string): string {
+	// Backtick expressions keep whatever the student wrote inside them;
+	// the syntax is deprecated but rewriting it is not tidying's job.
+	if (text.startsWith('`')) {
+		const close = text.indexOf('`', 1);
+		if (close === -1) return text;
+		const unit = text.slice(close + 1).trim();
+		const head = text.slice(0, close + 1);
+		return unit ? `${head} ${tidyUnits(unit)}` : head;
+	}
+	const split = splitValueAndUnit(text);
+	if (split === null) return text;
+	const value = tidyValue(split.raw);
+	return split.unitText ? `${value} ${tidyUnits(split.unitText)}` : value;
+}
+
+/** Strip whitespace around arithmetic operators in a value. */
+function tidyValue(raw: string): string {
+	return raw.replace(/\s*([*/^])\s*/g, '$1').trim();
+}
+
+/** Strip whitespace around `*` and `/` in a unit expression. */
+function tidyUnits(units: string): string {
+	return units.replace(/\s*([*/])\s*/g, '$1').trim();
+}
+
+/**
+ * Tidy a whole document, line by line. Blank lines, labels and block
+ * separators pass through untouched, so document structure survives.
+ */
+export function tidyDocument(source: string): string {
+	return source.split('\n').map(tidyLine).join('\n');
+}
+
+/** Discriminate `parseLine`'s two return shapes. */
+export function isFactor(result: Factor | Diagnostic): result is Factor {
+	return (result as Factor).numerator !== undefined;
 }
 
 /**
@@ -266,8 +478,8 @@ export function parseBlock(source: string, startLine = 0): ParseResult {
 			return;
 		}
 		const result = parseLine(line, absLine);
-		if (typeof result === 'string') {
-			errors.push({ line: absLine + 1, raw: line, message: result });
+		if (!isFactor(result)) {
+			errors.push({ ...result, line: absLine + 1, raw: line });
 			pendingLabel = undefined;
 		} else {
 			if (pendingLabel) {

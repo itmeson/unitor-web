@@ -599,3 +599,126 @@
 	color: var(--unitor-text-muted);
 	font-variant-numeric: tabular-nums;
 }
+
+/* Parse-error rows sit below the cards. When the diagnostic could guess
+   a correction, the message is followed by a button that rewrites the
+   offending source line — the fix is the lesson, so the message always
+   names it too. */
+.dimensional-error {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.5em;
+}
+
+.dimensional-error-message {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.dimensional-error-fix {
+	flex: 0 0 auto;
+	appearance: none;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 0.85em;
+	padding: 0.1em 0.6em;
+	cursor: pointer;
+	opacity: 0.85;
+}
+
+.dimensional-error-fix:hover {
+	opacity: 1;
+	background: var(--unitor-interactive-hover, rgba(127, 127, 127, 0.15));
+}
+
+.dimensional-error-fix:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 1px;
+}
+
+/* A source line that didn't parse still occupies a slot in the row, so
+   the sequence of cards keeps matching the sequence of source lines.
+   Dashed and muted so it reads as "nothing computed here" rather than
+   as a value. */
+.dimensional-card-error {
+	border-style: dashed;
+	opacity: 0.75;
+	min-width: 4em;
+}
+
+.dimensional-error-label {
+	font-variant-numeric: tabular-nums;
+	opacity: 0.8;
+}
+
+.dimensional-error-mark {
+	color: var(--unitor-text-error);
+	margin-right: 0.35em;
+}
+
+.dimensional-error-raw {
+	font-family: var(--unitor-font-mono);
+	opacity: 0.7;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 12em;
+	display: inline-block;
+	vertical-align: bottom;
+}
+
+/* Syntax cheat-sheet popover. Shares the recents dropdown's box; only
+   the contents differ. */
+.syntax-panel {
+	width: 30rem;
+	max-width: 90vw;
+	padding: 0.75rem 0.9rem;
+	font-size: 0.85rem;
+	line-height: 1.5;
+}
+
+.syntax-rule {
+	margin: 0 0 0.5rem;
+}
+
+.syntax-note {
+	margin: 0 0 0.75rem;
+	color: var(--unitor-text-muted);
+}
+
+.syntax-table {
+	border-collapse: collapse;
+	width: 100%;
+}
+
+.syntax-table td {
+	padding: 0.15rem 0.5rem 0.15rem 0;
+	vertical-align: baseline;
+}
+
+.syntax-table td:first-child {
+	white-space: nowrap;
+	width: 1%;
+}
+
+.syntax-table code {
+	font-family: var(--unitor-font-mono);
+	font-size: 0.95em;
+}
+
+.syntax-table td:last-child {
+	color: var(--unitor-text-muted);
+}
+
+/* Receipt for a normalised paste. */
+.paste-notice {
+	padding: 0.35rem 0.75rem;
+	font-size: 0.8rem;
+	color: var(--unitor-text-muted);
+	border-bottom: 1px solid var(--unitor-background-modifier-border, #eee);
+	background: var(--unitor-background-secondary, #f6f6f6);
+}

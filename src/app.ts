@@ -35,6 +35,8 @@
  */
 
 import { renderDocument, RenderCallbacks } from './render';
+import { tidyDocument } from './parser';
+import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
 import {
 	LibraryData,
@@ -314,6 +316,11 @@ function boot(): void {
 	const workspace = document.querySelector('main.workspace') as HTMLElement;
 	const fileInput = $('library-file-input') as HTMLInputElement;
 	const sigFigsInput = $('sigfigs-input') as HTMLInputElement;
+	const gutter = $('gutter');
+	const pasteNotice = $('paste-notice');
+	const tidyButton = $('tidy') as HTMLButtonElement;
+	const syntaxToggle = $('syntax-toggle') as HTMLButtonElement;
+	const syntaxPanel = $('syntax-panel');
 
 	const initial = loadInitialState();
 	// In-memory mirror of the library. All mutations produce a new value
@@ -401,6 +408,7 @@ function boot(): void {
 	function render(source: string): void {
 		const callbacks: RenderCallbacks = {
 			onFlip: handleFlip,
+			onFix: handleFix,
 			onCopy: insertAtCursor,
 			onSave: handleSave,
 			isSaved: (rawLine, label) =>
@@ -408,6 +416,7 @@ function boot(): void {
 			sigFigs,
 		};
 		renderDocument(source, preview, callbacks);
+		renderGutter();
 	}
 
 	/** Rebuild the side palette from the current library snapshot. */
@@ -429,6 +438,73 @@ function boot(): void {
 	// so the flipped state becomes the new shared state. The
 	// `sourceLine` index is 0-based within the block (matches the parser's
 	// 0-based line numbers).
+	/**
+	 * Apply a parse error's suggested correction by replacing that whole
+	 * source line. Same splice-and-rerender path as a flip, so undo,
+	 * persistence and the preview all behave identically.
+	 */
+	function handleFix(sourceLine: number, replacement: string): void {
+		const lines = textarea.value.split('\n');
+		if (sourceLine < 0 || sourceLine >= lines.length) return;
+		lines[sourceLine] = replacement;
+		const updated = lines.join('\n');
+		textarea.value = updated;
+		hasEdited = true;
+		persistState();
+		render(updated);
+	}
+
+	/**
+	 * Redraw the line-number gutter and keep it scrolled with the
+	 * textarea.
+	 *
+	 * This works only because soft wrap is off on #source (wrap="off"
+	 * plus white-space: pre), so one logical line is always exactly one
+	 * visual row. With wrapping on, a long line would occupy two rows
+	 * and every number below it would be off by one.
+	 */
+	function renderGutter(): void {
+		const count = textarea.value.split('\n').length;
+		const active = currentLineIndex();
+		const rows: string[] = [];
+		for (let i = 0; i < count; i++) {
+			rows.push(
+				`<div class="gutter-line${i === active ? ' is-active' : ''}">${i + 1}</div>`
+			);
+		}
+		gutter.innerHTML = rows.join('');
+		gutter.scrollTop = textarea.scrollTop;
+	}
+
+	/** 0-based index of the line the cursor sits on. */
+	function currentLineIndex(): number {
+		const upto = textarea.value.slice(0, textarea.selectionStart);
+		return upto.split('\n').length - 1;
+	}
+
+	/** Show a short-lived note under the Source header. */
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	function showPasteNotice(message: string): void {
+		pasteNotice.textContent = message;
+		pasteNotice.hidden = false;
+		if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => {
+			pasteNotice.hidden = true;
+		}, 6000);
+	}
+
+	/**
+	 * Apply a whole new document, as if the user had typed it.
+	 * Used by Tidy; keeps persistence, gutter and preview in step.
+	 */
+	function replaceDocument(next: string): void {
+		if (next === textarea.value) return;
+		textarea.value = next;
+		hasEdited = true;
+		persistState();
+		render(next);
+	}
+
 	function handleFlip(sourceLine: number): void {
 		const lines = textarea.value.split('\n');
 		if (sourceLine < 0 || sourceLine >= lines.length) return;
@@ -764,6 +840,85 @@ function boot(): void {
 	textarea.addEventListener('keyup', updateHighlightFromCursor);
 	textarea.addEventListener('focus', updateHighlightFromCursor);
 	textarea.addEventListener('blur', clearCardHighlights);
+
+	// Clean up pasted typography before it reaches the textarea.
+	//
+	// On paste only — never on input. The preview re-parses every
+	// keystroke and ".2" is a prefix of ".25", so anything that rewrote
+	// text while typing would corrupt it mid-word. A paste is a discrete
+	// event carrying a complete payload, which makes silent repair safe.
+	textarea.addEventListener('paste', (ev) => {
+		const clip = (ev as ClipboardEvent).clipboardData;
+		if (!clip) return;
+		const raw = clip.getData('text/plain');
+		if (!raw) return;
+		const result = normalizeSource(raw);
+		if (result.text === raw) return; // nothing to fix — let the browser do it
+
+		ev.preventDefault();
+		// execCommand keeps the native undo stack intact, which matters:
+		// a student must be able to Ctrl+Z a paste they didn't want.
+		// setRangeText is the fallback where it's unavailable.
+		let inserted = false;
+		try {
+			inserted = document.execCommand('insertText', false, result.text);
+		} catch {
+			inserted = false;
+		}
+		if (!inserted) {
+			const start = textarea.selectionStart;
+			const end = textarea.selectionEnd;
+			textarea.setRangeText(result.text, start, end, 'end');
+		}
+		hasEdited = true;
+		persistState();
+		render(textarea.value);
+		const note = describeNormalization(result);
+		if (note) showPasteNotice(note);
+	});
+
+	tidyButton.addEventListener('click', () => {
+		const tidied = tidyDocument(textarea.value);
+		if (tidied === textarea.value) {
+			flashButton(tidyButton, 'Already tidy');
+			return;
+		}
+		replaceDocument(tidied);
+		flashButton(tidyButton, 'Tidied');
+	});
+
+	syntaxToggle.addEventListener('click', () => {
+		const open = !syntaxPanel.hidden;
+		syntaxPanel.hidden = open;
+		syntaxToggle.setAttribute('aria-expanded', String(!open));
+	});
+	document.addEventListener('click', (ev) => {
+		if (syntaxPanel.hidden) return;
+		const target = ev.target as Node;
+		if (syntaxPanel.contains(target) || syntaxToggle.contains(target)) return;
+		syntaxPanel.hidden = true;
+		syntaxToggle.setAttribute('aria-expanded', 'false');
+	});
+
+	// Keep the gutter pinned to the textarea's scroll position. The
+	// gutter has overflow: hidden and no scrollbar of its own, so this
+	// is the only thing moving it.
+	textarea.addEventListener('scroll', () => {
+		gutter.scrollTop = textarea.scrollTop;
+	});
+
+	// Move the gutter's active-line marker with the cursor, mirroring
+	// the card highlight in the preview.
+	const markActiveLine = () => {
+		const active = currentLineIndex();
+		const rows = gutter.children;
+		for (let i = 0; i < rows.length; i++) {
+			rows[i]?.classList.toggle('is-active', i === active);
+		}
+	};
+	textarea.addEventListener('click', markActiveLine);
+	textarea.addEventListener('keyup', markActiveLine);
+	textarea.addEventListener('focus', markActiveLine);
 
 	shareBtn.addEventListener('click', () => {
 		void copyShareLink(shareBtn);

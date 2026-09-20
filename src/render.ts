@@ -17,8 +17,8 @@
  * the Obsidian theme's `var(--*)` variables.
  */
 
-import { parseBlock, parseDocument, ParseResult, UnitTerm } from './parser';
-import { compute, AnnotatedUnitTerm, AnnotatedQuantity } from './compute';
+import { parseBlock, parseDocument, ParseError, ParseResult, UnitTerm } from './parser';
+import { compute, AnnotatedFactor, AnnotatedUnitTerm, AnnotatedQuantity } from './compute';
 import {
 	formatResultValue,
 	serializeResultAsFactorLine,
@@ -64,8 +64,16 @@ export type IsSavedPredicate = (
  * renderer. Grouped into a single options object so adding more
  * affordances later doesn't balloon the positional-argument list.
  */
+export type OnFixCallback = (sourceLine: number, replacement: string) => void;
+
 export interface RenderCallbacks {
 	onFlip?: OnFlipCallback;
+	/**
+	 * Adds an "Apply fix" button to any parse error that carries a
+	 * suggested correction, invoked with the error's 0-based source line
+	 * and the replacement text for that whole line.
+	 */
+	onFix?: OnFixCallback;
 	onCopy?: OnCopyCallback;
 	onSave?: OnSaveCallback;
 	isSaved?: IsSavedPredicate;
@@ -317,6 +325,36 @@ function renderResidualTerms(parent: Element, terms: UnitTerm[]): void {
 }
 
 /**
+ * A stand-in card for a source line that didn't parse.
+ *
+ * Without it the broken line simply vanishes from the preview and every
+ * later card shifts left, so there is no way to tell which gap a given
+ * error message belongs to. Carrying `data-source-line` means it also
+ * picks up the existing click-to-source and cursor-highlight linking
+ * for free.
+ */
+function renderErrorCard(row: HTMLElement, err: ParseError): void {
+	const wrap = child(row, 'div', {
+		className: 'dimensional-card-wrap',
+		attrs: { 'data-source-line': String(err.line - 1) },
+	});
+	child(wrap, 'div', {
+		className: 'dimensional-label dimensional-error-label',
+		text: `line ${err.line}`,
+	});
+	const card = child(wrap, 'div', {
+		className: 'dimensional-card dimensional-card-error',
+		attrs: { title: err.message },
+	});
+	const cell = child(card, 'div', { className: 'dimensional-cell' });
+	child(cell, 'span', { className: 'dimensional-error-mark', text: '⚠' });
+	child(cell, 'span', {
+		className: 'dimensional-error-raw',
+		text: err.raw.trim() || '(empty)',
+	});
+}
+
+/**
  * Append a single parsed block's DOM into `host` without clearing it.
  * Used by both `renderDimensionalBlock` (which clears first) and
  * `renderDocument` (which may append multiple blocks separated by
@@ -328,18 +366,38 @@ function appendParsedBlock(
 	callbacks: RenderCallbacks
 ): void {
 	const { factors, errors, resultLabel } = parsed;
-	const { onFlip, onCopy, onSave, isSaved, sigFigs = 3 } = callbacks;
+	const { onFlip, onCopy, onSave, onFix, isSaved, sigFigs = 3 } = callbacks;
 	const container = child(host, 'div', { className: 'dimensional-block' });
 
-	if (factors.length > 0) {
-		const { annotated, value, residualUnits } = compute(factors);
+	const { annotated, value, residualUnits } = compute(factors);
 
+	// Cards and broken lines share one row, ordered by source line, so
+	// the preview always has a slot per non-empty source line. See
+	// `renderErrorCard` for why the gaps have to be visible.
+	type Slot =
+		| { line: number; kind: 'factor'; factor: AnnotatedFactor }
+		| { line: number; kind: 'error'; error: ParseError };
+	const slots: Slot[] = [
+		...annotated.map<Slot>((factor) => ({
+			line: factor.sourceLine,
+			kind: 'factor',
+			factor,
+		})),
+		...errors.map<Slot>((error) => ({ line: error.line - 1, kind: 'error', error })),
+	].sort((a, b) => a.line - b.line);
+
+	if (slots.length > 0) {
 		const row = child(container, 'div', { className: 'dimensional-row' });
 
-		annotated.forEach((f, i) => {
+		slots.forEach((slot, i) => {
 			if (i > 0) {
 				child(row, 'div', { className: 'dimensional-op', text: '×' });
 			}
+			if (slot.kind === 'error') {
+				renderErrorCard(row, slot.error);
+				return;
+			}
+			const f = slot.factor;
 			const cardWrap = child(row, 'div', {
 				className: 'dimensional-card-wrap',
 				attrs: { 'data-source-line': String(f.sourceLine) },
@@ -381,48 +439,69 @@ function appendParsedBlock(
 			}
 		});
 
-		child(row, 'div', { className: 'dimensional-op', text: '=' });
+		// No result unless at least one card parsed — an "=" after a row
+		// of nothing but errors would be claiming an answer we don't have.
+		if (factors.length > 0) {
+			child(row, 'div', { className: 'dimensional-op', text: '=' });
 
-		const resultWrap = child(row, 'div', { className: 'dimensional-card-wrap' });
-		if (resultLabel) {
-			child(resultWrap, 'div', { className: 'dimensional-label', text: resultLabel });
-		}
-		const resultCard = child(resultWrap, 'div', {
-			className: 'dimensional-card dimensional-result',
-		});
-		const posRes = residualUnits.filter((u) => u.exponent > 0);
-		const negRes = residualUnits.filter((u) => u.exponent < 0);
+			const resultWrap = child(row, 'div', { className: 'dimensional-card-wrap' });
+			if (resultLabel) {
+				child(resultWrap, 'div', { className: 'dimensional-label', text: resultLabel });
+			}
+			const resultCard = child(resultWrap, 'div', {
+				className: 'dimensional-card dimensional-result',
+			});
+			const posRes = residualUnits.filter((u) => u.exponent > 0);
+			const negRes = residualUnits.filter((u) => u.exponent < 0);
 
-		const resultTop = child(resultCard, 'div', { className: 'dimensional-cell' });
-		child(resultTop, 'span', {
-			className: 'dimensional-value',
-			text: formatResultValue(value, sigFigs),
-		});
-		if (posRes.length > 0) {
-			child(resultTop, 'span', { text: ' ' });
-			renderResidualTerms(resultTop, posRes);
-		}
+			const resultTop = child(resultCard, 'div', { className: 'dimensional-cell' });
+			child(resultTop, 'span', {
+				className: 'dimensional-value',
+				text: formatResultValue(value, sigFigs),
+			});
+			if (posRes.length > 0) {
+				child(resultTop, 'span', { text: ' ' });
+				renderResidualTerms(resultTop, posRes);
+			}
 
-		if (negRes.length > 0) {
-			child(resultCard, 'div', { className: 'dimensional-bar' });
-			const resultBot = child(resultCard, 'div', { className: 'dimensional-cell' });
-			renderResidualTerms(resultBot, negRes);
-		}
+			if (negRes.length > 0) {
+				child(resultCard, 'div', { className: 'dimensional-bar' });
+				const resultBot = child(resultCard, 'div', { className: 'dimensional-cell' });
+				renderResidualTerms(resultBot, negRes);
+			}
 
-		if (onCopy) {
-			attachCopyButton(
-				resultWrap,
-				resultSnippet(value, residualUnits, resultLabel, sigFigs),
-				onCopy
-			);
+			if (onCopy) {
+				attachCopyButton(
+					resultWrap,
+					resultSnippet(value, residualUnits, resultLabel, sigFigs),
+					onCopy
+				);
+			}
 		}
 	}
 
 	for (const err of errors) {
-		child(container, 'div', {
-			className: 'dimensional-error',
+		const row = child(container, 'div', { className: 'dimensional-error' });
+		child(row, 'span', {
+			className: 'dimensional-error-message',
 			text: `line ${err.line}: ${err.message}`,
 		});
+		// Only offered when the diagnostic guessed a correction. The
+		// button rewrites the whole line, so it runs through the same
+		// textarea-splice path as the flip button.
+		const { suggestion } = err;
+		if (suggestion !== undefined && onFix) {
+			const sourceLine = err.line - 1;
+			const btn = child(row, 'button', {
+				className: 'dimensional-error-fix',
+				text: 'Apply fix',
+				attrs: {
+					type: 'button',
+					title: `Replace line ${err.line} with:  ${suggestion}`,
+				},
+			});
+			btn.addEventListener('click', () => onFix(sourceLine, suggestion));
+		}
 	}
 }
 

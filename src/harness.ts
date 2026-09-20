@@ -11,7 +11,7 @@
  * executes it with node). See scripts/run-harness.mjs.
  */
 
-import { parseBlock, parseDocument, flipLine, UnitTerm } from './parser';
+import { parseBlock, parseDocument, flipLine, tidyLine, tidyDocument, UnitTerm } from './parser';
 import { compute } from './compute';
 import {
 	formatResultValue,
@@ -48,6 +48,10 @@ import {
 	fromBase64url,
 	DEFAULT_SIG_FIGS,
 } from './compress';
+import { CORPUS, CORPUS_GROUPS, CorpusEntry, describeDocument } from './corpus';
+import { normalizeSource, describeNormalization } from './normalize';
+import { DiagnosticCode } from './diagnostics';
+import { CORPUS_SNAPSHOT } from './corpus-snapshot';
 
 interface Case {
 	name: string;
@@ -941,6 +945,476 @@ test('evaluateExpression: malformed returns null', () => {
 	assertEq(evaluateExpression('2 +'), null);
 	assertEq(evaluateExpression('unknown_ident'), null);
 	assertEq(evaluateExpression(''), null);
+});
+
+// ---------- diagnostics ----------
+
+/**
+ * Exact student-facing text for each diagnostic.
+ *
+ * The corpus fixture deliberately pins only the stable `code`, so that
+ * rewording a message doesn't move 50 snapshot entries and train
+ * everyone to rubber-stamp the diff. That leaves the prose untested —
+ * which is the point of this table. Wording is the deliverable here, so
+ * it gets written out and reviewed on purpose.
+ */
+interface DiagnosticCase {
+	source: string;
+	code: DiagnosticCode;
+	/** Substrings the message must contain, in no particular order. */
+	says: string[];
+	/** Expected one-click fix, or null when none should be offered. */
+	fix: string | null;
+}
+
+const DIAGNOSTIC_CASES: DiagnosticCase[] = [
+	// Most of what this table used to cover now simply parses — that was
+	// the point of the grammar change. What remains is the set of things
+	// that are still, deliberately, errors.
+	{
+		source: '1,609 meters',
+		code: 'comma-in-number',
+		says: ['thousands separators', '"1609"', 'never guesses'],
+		fix: '1609 meters',
+	},
+	{
+		// Bare units stay errors on purpose: otherwise a stray note
+		// ("answer", "speed") becomes a silent 1-of-that-unit card.
+		source: 'mile',
+		code: 'missing-value',
+		says: ['unit with no number', '"1 mile"'],
+		fix: '1 mile',
+	},
+	{
+		source: 'answer',
+		code: 'missing-value',
+		says: ['"1 answer"'],
+		fix: '1 answer',
+	},
+	{
+		// No operator joining them, so this must not become unit "kgm".
+		source: '5 kg m',
+		code: 'bad-unit-expression',
+		says: ["isn't a unit Unitor can read"],
+		fix: null,
+	},
+	{
+		// A value may not *start* with a constant name, since a leading
+		// letter reads as a unit. Parentheses are the fix now that
+		// backticks are deprecated.
+		source: 'pi m^2',
+		code: 'value-needs-grouping',
+		says: ['parentheses', '"(pi) m^2"'],
+		fix: '(pi) m^2',
+	},
+	{
+		source: '\u22120.2 m/s',
+		code: 'non-ascii-character',
+		says: ['U+2212', 'typographic minus', 'pasting'],
+		fix: '-0.2 m/s',
+	},
+	{
+		source: '5 m\u00b2',
+		code: 'non-ascii-character',
+		says: ['U+00B2', 'superscript 2'],
+		fix: '5 m^2',
+	},
+	{
+		source: '\u00bd m',
+		code: 'non-ascii-character',
+		says: ['U+00BD', 'one-half'],
+		fix: '0.5 m',
+	},
+	{
+		// The middle dot becomes "*", and "2*5 m" now parses on its own —
+		// before the grammar change this needed backticks as well.
+		source: '2\u00b75 m',
+		code: 'non-ascii-character',
+		says: ['U+00B7', 'middle dot'],
+		fix: '2*5 m',
+	},
+	{
+		source: '\u0661\u0662 m',
+		code: 'non-ascii-character',
+		says: ['U+0661'],
+		fix: null,
+	},
+	{
+		source: '+ 10 mi / hr',
+		code: 'addition-not-supported',
+		says: ['chains multiply', "isn't supported yet"],
+		fix: null,
+	},
+	{
+		// Reserved so subtraction can't silently become multiplication
+		// by a negative. "-5 m" with no space is still a value.
+		source: '- 10 mi/hr',
+		code: 'addition-not-supported',
+		says: ['chains multiply'],
+		fix: null,
+	},
+	{
+		source: '5 m / 2 s / 3 kg',
+		code: 'too-many-divisions',
+		says: ['one factor per line'],
+		fix: null,
+	},
+	{
+		source: '`4*pi m^2',
+		code: 'unclosed-backtick',
+		says: ['no closing'],
+		fix: null,
+	},
+	{
+		source: '5 m^',
+		code: 'bad-unit-expression',
+		says: ["isn't a unit Unitor can read"],
+		fix: null,
+	},
+	{
+		source: 'hello world',
+		code: 'not-a-quantity',
+		says: ["isn't a quantity", '"5 km"'],
+		fix: null,
+	},
+];
+
+test(`diagnostics: code, wording and suggested fix (${DIAGNOSTIC_CASES.length} cases)`, () => {
+	for (const c of DIAGNOSTIC_CASES) {
+		const errors = parseBlock(c.source).errors;
+		if (errors.length !== 1) {
+			fail(`${JSON.stringify(c.source)}: expected 1 error, got ${errors.length}`);
+			continue;
+		}
+		const err = errors[0]!;
+		if (err.code !== c.code) {
+			fail(`${JSON.stringify(c.source)}: code ${err.code}, expected ${c.code}\n      message: ${err.message}`);
+			continue;
+		}
+		for (const fragment of c.says) {
+			if (!err.message.includes(fragment)) {
+				fail(`${JSON.stringify(c.source)}: message missing ${JSON.stringify(fragment)}\n      message: ${err.message}`);
+			}
+		}
+		const actualFix = err.suggestion ?? null;
+		if (actualFix !== c.fix) {
+			fail(`${JSON.stringify(c.source)}: fix ${JSON.stringify(actualFix)}, expected ${JSON.stringify(c.fix)}`);
+		}
+	}
+});
+
+test('diagnostics: every suggested fix actually parses', () => {
+	// A suggestion that doesn't parse is worse than no suggestion — the
+	// student clicks it, the error stays, and they learn the tool is
+	// unreliable. This is the invariant that matters most here.
+	for (const c of DIAGNOSTIC_CASES) {
+		if (c.fix === null) continue;
+		const parsed = parseBlock(c.fix);
+		if (parsed.errors.length > 0) {
+			fail(`fix for ${JSON.stringify(c.source)} does not parse: ${JSON.stringify(c.fix)} -> ${parsed.errors[0]!.message}`);
+		}
+		if (parsed.factors.length !== 1) {
+			fail(`fix for ${JSON.stringify(c.source)} produced ${parsed.factors.length} factors, expected 1`);
+		}
+	}
+});
+
+/**
+ * Malformed inputs beyond the hand-written cases above.
+ *
+ * The invariant these enforce is the one that actually matters to a
+ * student: *applying a suggested fix must resolve the error*. The
+ * hand-picked table missed a whole class of inputs where the fix
+ * produced a second, unrelated error — every "X/ unit" shape — so this
+ * sweep exists to catch by construction what case-by-case review
+ * didn't.
+ */
+const FIX_SWEEP: string[] = [
+	// stray space on one side of a unit-level slash
+	'10 m/ s', '10 m /s', '100 km/ hr', '5 kg*m/ s^2', '3*10^8 m/ s',
+	'9.8 m/ s^2', '0.5 kg*m^2/ s^2', 'm/ s', '10/ s', '1 J/ 1 kg',
+	// missing space on one side of a line-level slash
+	'1 hr /60 min', '1 hr/ 60 min', '1609 meters /1 mile', '5 km/ 2 s',
+	// number shapes
+	'5km', '.2 m/s', '-.5 m', '2. m', '1,609 meters', '12,000 km',
+	'.5e2 m', '0.5km', '60s',
+	// missing values
+	'mile', '/ 5 km', '60 mi / hr', 'km / hr', '5 m / s',
+	// pasted characters
+	'\u22120.2 m/s', '5 m\u00b2', '\u00bd m', '2\u00b75 m', '3\u00d710 m',
+	'5\u00a0km', '9.8 m/s\u00b2',
+	// arithmetic without backticks
+	'4*pi*6.4^2 m^2', '(4/3)*pi*6.4^3 m^3', '2^3 m', '1/2 m',
+];
+
+test(`diagnostics: every offered fix resolves the error (${FIX_SWEEP.length} inputs)`, () => {
+	for (const source of FIX_SWEEP) {
+		const errors = parseBlock(source).errors;
+		if (errors.length === 0) continue; // already valid — fine
+		const suggestion = errors[0]!.suggestion;
+		if (suggestion === undefined) continue; // no fix offered — also fine
+		const after = parseBlock(suggestion);
+		if (after.errors.length > 0) {
+			fail(
+				`${JSON.stringify(source)} -> ${JSON.stringify(suggestion)} still fails:\n      ${after.errors[0]!.message}`
+			);
+		} else if (after.factors.length !== 1) {
+			fail(
+				`${JSON.stringify(source)} -> ${JSON.stringify(suggestion)} gave ${after.factors.length} factors, expected 1`
+			);
+		}
+	}
+});
+
+test('diagnostics: a suggestion is never offered unless it parses', () => {
+	// The structural guarantee behind the sweep above: parseLine hands
+	// the diagnostic layer a canParse oracle, and any suggestion failing
+	// it is dropped rather than shown as a button that does nothing.
+	for (const source of [...FIX_SWEEP, ...DIAGNOSTIC_CASES.map((c) => c.source)]) {
+		for (const err of parseBlock(source).errors) {
+			if (err.suggestion === undefined) continue;
+			if (parseBlock(err.suggestion).errors.length > 0) {
+				fail(`${JSON.stringify(source)}: offered an unparseable fix ${JSON.stringify(err.suggestion)}`);
+			}
+		}
+	}
+});
+
+test('diagnostics: valid lines produce no errors', () => {
+	// Guard against an over-eager diagnostic firing on good input.
+	const valid = [
+		'5 km', '9.8 m/s^2', '3*10^8 m/s', '0.5 kg*m^2/s^2', '1.609 km / 1 mi',
+		'30 mile/hr', '1609 meters / 1 mile', '1 / 5 km', '`4*pi*6.4^2` m^2',
+		'`(3*10^8)^2` m^2/s^2', '-5 m', '1e5 m', '60 s^-1',
+		// Accepted since the grammar change — these must never regress
+		// back into errors.
+		'5km', '60 mi / hr', '1 hr /60 min', '1 hr/ 60 min', '.2 m/s', '-.5 m',
+		'.5e2 m', '2. m', '4*pi*6.4^2 m^2', '(4/3)*pi*6.4^3 m^3',
+		'4 * pi * 6.4^2 m^2', '1/2 m', '/ 5 km', '100km/hr', '9.8m/s^2',
+		'3 * 10 ^ 8 m/s', '10 m/ s',
+	];
+	for (const source of valid) {
+		const parsed = parseBlock(source);
+		if (parsed.errors.length > 0) {
+			fail(`${JSON.stringify(source)} should parse, got: ${parsed.errors[0]!.message}`);
+		}
+	}
+});
+
+test('diagnostics: error carries position for the editor to use', () => {
+	const err = parseBlock('\u00bd m').errors[0]!;
+	assertEq(err.line, 1, 'line is 1-based');
+	assertEq(err.raw, '\u00bd m', 'raw line preserved');
+	assertEq(err.column, 0, 'column points at the offending character');
+});
+
+// ---------- paste normalisation ----------
+
+test('normalize: pasted typography becomes parseable ASCII', () => {
+	const cases: [string, string][] = [
+		['\u22120.2 m/s', '-0.2 m/s'],
+		['5 m\u00b2', '5 m^2'],
+		['9.8 m/s\u00b2', '9.8 m/s^2'],
+		['2\u00b75 m', '2*5 m'],
+		['\u00bd m', '0.5 m'],
+		['5\u00a0km', '5 km'],
+		['3 \u00d7 10\u2078 m/s', '3 * 10^8 m/s'],
+		['kg\u00b7m/s\u00b2', 'kg*m/s^2'],
+	];
+	for (const [input, expected] of cases) {
+		assertEq(normalizeSource(input).text, expected, JSON.stringify(input));
+	}
+});
+
+test('normalize: superscript runs convert as a unit, not per character', () => {
+	// "m⁻²" must become "m^-2", never "m^-^2".
+	assertEq(normalizeSource('m\u207b\u00b2').text, 'm^-2');
+	assertEq(normalizeSource('10\u00b9\u2070').text, '10^10');
+});
+
+test('normalize: never leaves the student stuck', () => {
+	// The invariant is not "everything parses" — a pasted *unit* like
+	// "kg·m/s²" normalises to "kg*m/s^2", which is still correctly an
+	// error because bare units aren't quantities. What must hold is that
+	// the result either parses or comes with a fix that works. A
+	// normalisation whose output is a dead end has done nothing.
+	const pasted = [
+		'\u22120.2 m/s', '5 m\u00b2', '9.8 m/s\u00b2', '2\u00b75 m', '\u00bd m',
+		'5\u00a0km', '3 \u00d7 10\u2078 m/s', 'kg\u00b7m/s\u00b2', '1 hr \u00f7 60 min',
+		'\u22125 \u00d7 10\u00b3 J', '1 min \u2044 60 sec',
+	];
+	for (const input of pasted) {
+		const out = normalizeSource(input).text;
+		const parsed = parseBlock(out);
+		if (parsed.errors.length === 0) continue;
+		const suggestion = parsed.errors[0]!.suggestion;
+		if (suggestion === undefined) {
+			fail(
+				`${JSON.stringify(input)} -> ${JSON.stringify(out)} fails with no fix offered: ${parsed.errors[0]!.message}`
+			);
+		} else if (parseBlock(suggestion).errors.length > 0) {
+			fail(`${JSON.stringify(input)} -> ${JSON.stringify(out)} -> fix ${JSON.stringify(suggestion)} still fails`);
+		}
+	}
+});
+
+test('normalize: the textbook round-trip', () => {
+	// Paste "3 × 10⁸ m/s" out of a textbook and the card should show
+	// "3 × 10⁸" back — normalised on the way in, pretty-printed on the
+	// way out.
+	const out = normalizeSource('3 \u00d7 10\u2078 m/s').text;
+	const factor = parseBlock(out).factors[0]!;
+	assertClose(factor.numerator.value, 3e8);
+	assertEq(factor.numerator.displayValue, '3 \u00d7 10\u2078');
+});
+
+test('normalize: leaves clean input untouched', () => {
+	for (const clean of ['5 km', '9.8 m/s^2', '3*10^8 m/s', '`4*pi*6.4^2` m^2', '1 / 5 km']) {
+		const result = normalizeSource(clean);
+		assertEq(result.text, clean, clean);
+		assertEq(result.replaced.length, 0, `${clean} reported changes`);
+	}
+});
+
+test('normalize: unknown non-ASCII is left for the diagnostics to name', () => {
+	// A partial repair that still fails is worse than none — the cause
+	// is no longer visible in the student's own text.
+	const result = normalizeSource('\u0661\u0662 m');
+	assertEq(result.text, '\u0661\u0662 m');
+	assertEq(result.replaced.length, 0);
+});
+
+test('normalize: describes what it changed', () => {
+	assertEq(describeNormalization(normalizeSource('5 km')), null);
+	const one = describeNormalization(normalizeSource('\u22120.2 m'));
+	assertEq(one, 'Replaced a pasted minus sign.');
+});
+
+// ---------- tidy ----------
+
+test('tidy: canonical spacing', () => {
+	const cases: [string, string][] = [
+		['5km', '5 km'],
+		['1 hr/60 min', '1 hr / 60 min'],
+		['1 hr /60 min', '1 hr / 60 min'],
+		['60 mi / hr', '60 mi/hr'],
+		['9.8   m/s^2', '9.8 m/s^2'],
+		['/ 5 km', '1 / 5 km'],
+		['4 * pi * 6.4^2 m^2', '4*pi*6.4^2 m^2'],
+		['3 * 10 ^ 8 m/s', '3*10^8 m/s'],
+		['1609meters / 1mile', '1609 meters / 1 mile'],
+	];
+	for (const [input, expected] of cases) {
+		assertEq(tidyLine(input), expected, JSON.stringify(input));
+	}
+});
+
+test('tidy: never changes what a line means', () => {
+	// The reason this is textual rather than parse-and-reserialize: the
+	// obvious implementation would turn 3*10^8 into 300000000.
+	const lines = [
+		'5km', '1 hr/60 min', '60 mi / hr', '3*10^8 m/s', '4*pi*6.4^2 m^2',
+		'/ 5 km', '1609meters / 1mile', '`4*pi*6.4^2` m^2', '9.8m/s^2', '1/2 m',
+	];
+	for (const line of lines) {
+		const before = parseBlock(line).factors[0];
+		const after = parseBlock(tidyLine(line)).factors[0];
+		if (!before || !after) {
+			fail(`${JSON.stringify(line)} did not parse before/after tidy`);
+			continue;
+		}
+		assertClose(after.numerator.value, before.numerator.value, 1e-9, `value of ${line}`);
+		assertEq(after.numerator.units, before.numerator.units, `units of ${line}`);
+		assertEq(
+			after.numerator.displayValue,
+			before.numerator.displayValue,
+			`display form of ${line} must survive tidying`
+		);
+	}
+});
+
+test('tidy: is idempotent', () => {
+	for (const line of ['5km', '1 hr/60 min', '60 mi / hr', '/ 5 km', '4 * pi * 6.4^2 m^2']) {
+		const once = tidyLine(line);
+		assertEq(tidyLine(once), once, `tidy(tidy(${JSON.stringify(line)}))`);
+	}
+});
+
+test('tidy: leaves broken lines, labels and structure alone', () => {
+	// Rewriting a line the student is still fixing would move the error
+	// around under them.
+	for (const line of ['hello world', 'mile', '# a label', '---', '', '   ', '5 kg m']) {
+		assertEq(tidyLine(line), line, JSON.stringify(line));
+	}
+});
+
+test('tidy: whole document keeps its structure', () => {
+	const source = ['#speed', '30 mile/hr', '1609meters / 1mile', '', '---', '5km'].join('\n');
+	const expected = ['#speed', '30 mile/hr', '1609 meters / 1 mile', '', '---', '5 km'].join('\n');
+	assertEq(tidyDocument(source), expected);
+	// Block splitting must survive.
+	assertEq(parseDocument(tidyDocument(source)).length, 2);
+});
+
+// ---------- corpus regression fixture ----------
+
+/**
+ * Report the first place two descriptions diverge. Showing one line
+ * rather than the whole description keeps a failure readable when a
+ * grammar change moves many entries at once.
+ */
+function firstDifference(expected: string[], actual: string[]): string {
+	const n = Math.max(expected.length, actual.length);
+	for (let i = 0; i < n; i++) {
+		const e = expected[i];
+		const a = actual[i];
+		if (e !== a) {
+			const show = (v: string | undefined) => (v === undefined ? '(end of output)' : v);
+			return `line ${i}:\n        expected: ${show(e)}\n        actual:   ${show(a)}`;
+		}
+	}
+	return '(descriptions are equal — length mismatch only)';
+}
+
+function checkCorpusEntry(entry: CorpusEntry): void {
+	const expected = CORPUS_SNAPSHOT[entry.id];
+	if (expected === undefined) {
+		fail(`${entry.id}: no snapshot entry. Run \`npm run test:update-corpus\`.`);
+		return;
+	}
+	const actual = describeDocument(entry.source);
+	if (JSON.stringify(expected) === JSON.stringify(actual)) return;
+
+	// A tagged entry moving is the plan working; an untagged one moving
+	// is an input whose meaning changed, which the plan says must not
+	// happen. Say which, because the two need opposite responses.
+	const verdict =
+		entry.expectedToChange !== undefined
+			? `EXPECTED CHANGE — ${entry.expectedToChange}\n      If this is the intended new behaviour, run \`npm run test:update-corpus\`.`
+			: 'UNEXPECTED — this input changed meaning. Not a snapshot to refresh; a regression to fix.';
+
+	fail(
+		`${entry.id}\n      source: ${JSON.stringify(entry.source)}\n      from:   ${entry.from}\n      ${verdict}\n      ${firstDifference(expected, actual)}`
+	);
+}
+
+for (const group of CORPUS_GROUPS) {
+	test(`corpus: ${group.label} (${group.entries.length})`, () => {
+		for (const entry of group.entries) checkCorpusEntry(entry);
+	});
+}
+
+test('corpus: ids are unique and snapshot has no orphans', () => {
+	const seen = new Set<string>();
+	for (const entry of CORPUS) {
+		if (seen.has(entry.id)) fail(`duplicate corpus id: ${entry.id}`);
+		seen.add(entry.id);
+	}
+	for (const id of Object.keys(CORPUS_SNAPSHOT)) {
+		if (!seen.has(id)) {
+			fail(`snapshot has "${id}" but corpus.ts does not. Run \`npm run test:update-corpus\`.`);
+		}
+	}
 });
 
 // ---------- runner ----------

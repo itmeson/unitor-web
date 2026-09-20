@@ -9,6 +9,7 @@
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"typecheck": "tsc -noEmit -skipLibCheck",
 		"test": "node scripts/run-harness.mjs",
+		"test:update-corpus": "node scripts/regen-corpus-snapshot.mjs",
 		"lint": "eslint ."
 	},
 	"keywords": [

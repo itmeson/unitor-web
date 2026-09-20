@@ -25,7 +25,10 @@ type Token =
 	| { kind: 'rparen' }
 	| { kind: 'eof' };
 
-const NUMBER_RE = /^(\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?/;
+// `\d+\.\d*` rather than `\d+\.\d+` so a trailing decimal point ("2.")
+// is a number too — it costs one character and removes a pointless
+// error (STUDENT-FEEDBACK-PLAN.md §6).
+const NUMBER_RE = /^(\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/;
 const IDENT_RE = /^[A-Za-zπ][A-Za-z_]*/;
 
 function tokenize(text: string): Token[] | null {
