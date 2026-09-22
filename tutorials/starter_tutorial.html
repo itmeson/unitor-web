@@ -257,5 +257,19 @@
 		</nav>
 
 	</article>
+	<!-- GoatCounter: simple page counts, no cookies.
+	     Unitor keeps the whole document in the URL (?d=...), so the query
+	     string is stripped before the path is sent — otherwise every
+	     student's worked problem would be recorded as its own page, and
+	     their work would leave the site. Keeping the real pathname means
+	     tutorial pages, and other projects on this GoatCounter site,
+	     separate out on their own with no extra configuration. -->
+	<script>
+		window.goatcounter = {
+			path: function (p) { return p.replace(/[?#].*$/, ''); }
+		};
+	</script>
+	<script data-goatcounter="https://itmeson-gh.goatcounter.com/count"
+	        async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
