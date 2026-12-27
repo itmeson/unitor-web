@@ -789,7 +789,8 @@
 	display: none;
 }
 
-.dimensional-add-btn {
+.dimensional-add-btn,
+.dimensional-new-row-btn {
 	align-self: flex-end;
 	min-width: 2.5rem;
 	height: 2.5rem;
@@ -804,11 +805,18 @@
 	cursor: pointer;
 }
 
-.dimensional-add-btn:hover {
+.dimensional-add-btn:hover,
+.dimensional-new-row-btn:hover {
 	background: var(--unitor-interactive-hover);
 }
 
-.dimensional-add-btn:focus-visible {
+.dimensional-add-btn:focus-visible,
+.dimensional-new-row-btn:focus-visible {
 	outline: 2px solid #4a7cbf;
 	outline-offset: 2px;
+}
+
+.dimensional-new-row-btn {
+	margin: 0.5rem;
+	font-size: 0.95rem;
 }

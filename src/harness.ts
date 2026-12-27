@@ -57,6 +57,7 @@ import {
 	commitDraft,
 	draftPreview,
 	draftSource,
+	newChainDraft,
 	newDraft,
 	openDraft,
 	startChain,
@@ -1484,6 +1485,17 @@ test('cards: new cards go before the result label, in the right chain', () => {
 test('cards: a first card and a carried result', () => {
 	assertEq(commitDraft({ ...newDraft('', 0), text: '5 km' }).source, '5 km');
 	assertEq(startChain('1 a\n', '2 b'), '1 a\n---\n2 b');
+});
+
+test('cards: a new row is its own chain, and leaves no trace if abandoned', () => {
+	for (const source of ['1 a\n# x', '1 a\n# x\n', '1 a\n# x\n---\n\n---']) {
+		const draft = newChainDraft(source);
+		assertEq(cardLines(draftPreview(draft)).includes(draft.line), true, source);
+		assertEq(commitDraft({ ...draft, text: '2 b' }).source, '1 a\n# x\n---\n2 b');
+		assertEq(draftSource(draft), source);
+		assertEq(commitDraft(draft).source, source);
+	}
+	assertEq(commitDraft({ ...newChainDraft(''), text: '2 b' }).source, '2 b');
 });
 
 // ---------- runner ----------

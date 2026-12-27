@@ -24,6 +24,8 @@ export interface Draft {
 	text: string;
 	/** The line as it was when editing began; null for a new card. */
 	original: string | null;
+	/** What the document reverts to if a new card is left empty. */
+	ifEmpty?: string;
 }
 
 function toLines(source: string): string[] {
@@ -43,6 +45,20 @@ export function newDraft(source: string, line: number): Draft {
 	return { base, line: Math.min(line, base.length), text: '', original: null };
 }
 
+/** Drop blank lines and separators left dangling at the end. */
+function trimEnd(source: string): string {
+	const lines = toLines(source);
+	while (lines.length > 0 && /^\s*(-{3,}\s*)?$/.test(lines[lines.length - 1] ?? '')) lines.pop();
+	return lines.join('\n');
+}
+
+/** A new card that begins a chain of its own, below the others. */
+export function newChainDraft(source: string): Draft {
+	const body = trimEnd(source);
+	const base = body === '' ? [] : [...body.split('\n'), '---'];
+	return { base, line: base.length, text: '', original: null, ifEmpty: source };
+}
+
 function withLine(draft: Draft, text: string): string {
 	const lines = [...draft.base];
 	lines.splice(draft.line, 0, text);
@@ -51,7 +67,9 @@ function withLine(draft: Draft, text: string): string {
 
 /** The real document as it stands mid-edit. */
 export function draftSource(draft: Draft): string {
-	return draft.text.trim() === '' ? draft.base.join('\n') : withLine(draft, draft.text);
+	return draft.text.trim() === ''
+		? (draft.ifEmpty ?? draft.base.join('\n'))
+		: withLine(draft, draft.text);
 }
 
 /**
@@ -76,6 +94,7 @@ export function commitDraft(draft: Draft): Committed {
 	if (draft.text.trim() !== '') {
 		return { source: withLine(draft, draft.text.trim()), map: (l) => l };
 	}
+	if (draft.ifEmpty !== undefined) return { source: draft.ifEmpty, map: (l) => l };
 	const lines = [...draft.base];
 	let start = draft.line;
 	let removed = 1;
@@ -137,6 +156,6 @@ export function insertLines(source: string, index: number, snippet: string): str
 
 /** Add a snippet as the first card of a new chain at the end. */
 export function startChain(source: string, snippet: string): string {
-	const body = source.trimEnd();
+	const body = trimEnd(source);
 	return body === '' ? snippet : `${body}\n---\n${snippet}`;
 }
