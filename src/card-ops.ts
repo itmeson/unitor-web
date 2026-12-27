@@ -11,7 +11,7 @@
  * could merge into a two-blank-line run and split the chain in half.
  */
 
-import { parseDocument } from './parser';
+import { parseDocument, splitFactorLine } from './parser';
 
 /** Stands in for a card with nothing to show yet. Must never parse. */
 export const PLACEHOLDER = '…';
@@ -139,4 +139,30 @@ export function insertLines(source: string, index: number, snippet: string): str
 export function startChain(source: string, snippet: string): string {
 	const body = source.trimEnd();
 	return body === '' ? snippet : `${body}\n---\n${snippet}`;
+}
+
+/** A card's line as the two places a student types into. */
+export interface Fields {
+	top: string;
+	bottom: string;
+}
+
+export function splitFields(line: string): Fields {
+	const parts = splitFactorLine(line);
+	// More than two parts is a mistake; show it whole so it can be fixed.
+	return parts.length === 2
+		? { top: parts[0] ?? '', bottom: parts[1] ?? '' }
+		: { top: line.trim(), bottom: '' };
+}
+
+/**
+ * The line for what was typed. In one line of text, "meters / mile" is a
+ * compound unit; typed under a fraction bar, "mile" can only mean
+ * 1 mile, so the 1 is written in.
+ */
+export function joinFields({ top, bottom }: Fields): string {
+	const t = top.trim();
+	const b = bottom.trim();
+	if (b === '') return t;
+	return `${t === '' ? '1' : t} / ${/^[\p{L}]/u.test(b) ? `1 ${b}` : b}`;
 }

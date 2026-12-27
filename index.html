@@ -500,9 +500,13 @@
 			<div id="paste-notice" class="paste-notice" role="status" hidden></div>
 			<div id="card-stage">
 				<div id="preview"></div>
-				<!-- The one input used for editing any card. It sits outside
+				<!-- The fraction used for editing any card. It sits outside
 				     #preview because that is rebuilt on every keystroke. -->
-				<input id="card-input" class="card-input" type="text" aria-label="Card contents" placeholder="5 km" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="done" hidden />
+				<div id="card-fields" class="card-fields" role="group" aria-label="Edit card" hidden>
+					<input id="card-top" aria-label="Top of the fraction" placeholder="5 km" type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="done" />
+					<div class="card-fields-bar"></div>
+					<input id="card-bottom" aria-label="Bottom of the fraction (optional)" placeholder=" " type="text" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="done" />
+				</div>
 			</div>
 		</section>
 

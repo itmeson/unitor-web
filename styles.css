@@ -724,8 +724,8 @@
 }
 
 /* ------------------------------------------------------------------
-   On-card editing. The open card keeps showing its live fraction and
-   grows a strip at the bottom, which .card-input is positioned over.
+   On-card editing. .card-fields is positioned exactly over the open
+   card, which is emptied and sized to hold it.
    ------------------------------------------------------------------ */
 
 .dimensional-card[role="button"] {
@@ -743,50 +743,72 @@
 
 .dimensional-card-wrap.is-editing .dimensional-card {
 	box-sizing: border-box;
-	font-size: 1rem;
-	min-width: calc(var(--edit-width, 10ch) + 1.5rem);
-	padding-bottom: 2.7rem;
-	border: 1px solid #4a7cbf;
-	box-shadow: 0 0 0 2px rgba(74, 124, 191, 0.3);
-	opacity: 1;
-	/* --edit-width is in ch, so this must match .card-input's font. */
-	font-family: var(--unitor-font-mono);
-}
-
-.dimensional-card-wrap.is-editing .dimensional-cell {
-	font-family: var(--unitor-font-text);
-}
-
-/* Half-typed text isn't an error yet, and the input already shows it. */
-.dimensional-card-wrap.is-editing .dimensional-card-error .dimensional-cell {
+	width: calc(var(--edit-width, 3rem) + 2.2rem);
+	min-width: 5.5rem;
+	height: 4.4rem;
+	padding: 0;
 	visibility: hidden;
 }
 
-/* These would sit on top of the input. */
+.dimensional-card-wrap.is-editing .dimensional-card > * {
+	display: none;
+}
+
+/* These would crowd the fields. */
 .dimensional-card-wrap.is-editing > button,
 .dimensional-card-wrap.is-editing .dimensional-error-label,
 .dimensional-error[hidden] {
 	display: none;
 }
 
-.card-input {
+.card-fields {
 	position: absolute;
 	box-sizing: border-box;
-	height: 2.4rem;
+	display: flex;
+	flex-direction: column;
+	padding: 0.2rem 0.4rem;
 	border: 1px solid #4a7cbf;
-	border-radius: 0 0 6px 6px;
+	border-radius: 6px;
+	box-shadow: 0 0 0 2px rgba(74, 124, 191, 0.3);
+	background: var(--unitor-background-primary);
+}
+
+.card-fields[hidden] {
+	display: none;
+}
+
+.card-fields input {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	width: 100%;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 4px;
 	outline: 0;
-	padding: 0 0.6rem;
-	background: var(--unitor-background-primary-alt);
+	padding: 0 0.3rem;
+	background: transparent;
 	color: var(--unitor-text-normal);
-	font-family: var(--unitor-font-mono);
-	/* Below 16px, iOS zooms the page when the input takes focus. */
+	font-family: var(--unitor-font-text);
+	/* Below 16px, iOS zooms the page when an input takes focus. */
 	font-size: 1rem;
 	text-align: center;
 }
 
-.card-input[hidden] {
-	display: none;
+.card-fields input:focus,
+#card-bottom:placeholder-shown {
+	background: var(--unitor-background-primary-alt);
+}
+
+.card-fields-bar {
+	height: 1px;
+	margin: 0.15rem 0;
+	background: var(--unitor-text-normal);
+}
+
+/* No denominator yet: the bar is an offer, not part of the card. */
+.card-fields:has(#card-bottom:placeholder-shown) .card-fields-bar {
+	opacity: 0.3;
 }
 
 .dimensional-add-btn {

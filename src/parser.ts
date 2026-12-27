@@ -417,6 +417,11 @@ export function isFactor(result: Factor | Diagnostic): result is Factor {
 	return (result as Factor).numerator !== undefined;
 }
 
+/** Split a line into its numerator and, if it has one, denominator. */
+export function splitFactorLine(line: string): string[] {
+	return splitOnLineLevelDivision(line.trim());
+}
+
 /**
  * Flip a factor line: swap numerator and denominator. The
  * transformation preserves the original text, just rearranges it.

@@ -1,10 +1,11 @@
 /**
  * On-card editing: the DOM half of `card-ops.ts`.
  *
- * There is one <input> for the whole page. It floats over the card being
- * edited and is never detached, because the cards are rebuilt on every
- * keystroke and an input inside them would lose focus, IME composition
- * and (on phones) the keyboard.
+ * There is one pair of inputs for the whole page, laid out as a fraction.
+ * It floats over the card being edited, covering it, and is never
+ * detached, because the cards are rebuilt on every keystroke and inputs
+ * inside them would lose focus, IME composition and (on phones) the
+ * keyboard.
  */
 
 import {
@@ -15,17 +16,24 @@ import {
 	commitDraft,
 	draftPreview,
 	draftSource,
+	joinFields,
 	newDraft,
 	openDraft,
+	splitFields,
 } from './card-ops';
 import { normalizeSource, describeNormalization } from './normalize';
+
+export type Where = 'top' | 'bottom';
 
 export interface CardEditorDeps {
 	/** Holds the rendered cards; emptied on each render. */
 	preview: HTMLElement;
-	/** Positioned, scrolling ancestor of both `preview` and `input`. */
+	/** Positioned, scrolling ancestor of both `preview` and `fields`. */
 	stage: HTMLElement;
-	input: HTMLInputElement;
+	/** The floating fraction holding `top` and `bottom`. */
+	fields: HTMLElement;
+	top: HTMLInputElement;
+	bottom: HTMLInputElement;
 	getSource: () => string;
 	/** Store the document mid-edit and redraw. */
 	update: (source: string) => void;
@@ -35,7 +43,7 @@ export interface CardEditorDeps {
 }
 
 export interface CardEditor {
-	open: (line: number) => void;
+	open: (line: number, where?: Where) => void;
 	add: (line: number) => void;
 	/** End any edit in progress; translates a drawn line number. */
 	commit: () => Committed['map'];
@@ -48,7 +56,8 @@ export interface CardEditor {
 }
 
 export function createCardEditor(deps: CardEditorDeps): CardEditor {
-	const { preview, stage, input } = deps;
+	const { preview, stage, fields, top, bottom } = deps;
+	const ruler = document.createElement('canvas').getContext('2d');
 	let draft: Draft | null = null;
 	let before = '';
 	let last: number | undefined;
@@ -56,25 +65,31 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	const wrapFor = (line: number): HTMLElement | null =>
 		preview.querySelector(`.dimensional-card-wrap[data-source-line="${line}"]`);
 
-	function begin(next: Draft | null, source: string): void {
+	function focusField(field: HTMLInputElement): void {
+		field.focus({ preventScroll: true });
+		field.setSelectionRange(field.value.length, field.value.length);
+	}
+
+	function begin(next: Draft | null, source: string, where: Where = 'top'): void {
 		if (!next) return;
 		draft = next;
 		before = source;
 		last = next.line;
-		input.value = next.text;
-		input.hidden = false;
+		const text = splitFields(next.text);
+		top.value = text.top;
+		bottom.value = text.bottom;
+		fields.hidden = false;
 		deps.update(draftSource(next));
-		input.focus({ preventScroll: true });
-		input.setSelectionRange(input.value.length, input.value.length);
+		focusField(where === 'bottom' ? bottom : top);
 		wrapFor(next.line)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	function close(text?: string): Committed['map'] {
 		if (!draft) return (l) => l;
 		const done = commitDraft(text === undefined ? draft : { ...draft, text });
-		// Cleared first: hiding the input fires blur, which commits.
+		// Cleared first: hiding the fields fires focusout, which commits.
 		draft = null;
-		input.hidden = true;
+		fields.hidden = true;
 		deps.finish(before, done.source);
 		return done.map;
 	}
@@ -82,7 +97,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	function cancel(): void {
 		if (!draft) return;
 		draft = null;
-		input.hidden = true;
+		fields.hidden = true;
 		deps.finish(before, before);
 	}
 
@@ -93,14 +108,14 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		target?.focus();
 	}
 
-	function open(line: number): void {
+	function open(line: number, where?: Where): void {
 		if (draft?.line === line) {
-			input.focus();
+			focusField(where === 'bottom' ? bottom : top);
 			return;
 		}
 		const target = close()(line);
 		const source = deps.getSource();
-		begin(openDraft(source, target), source);
+		begin(openDraft(source, target), source, where);
 	}
 
 	function add(line: number): void {
@@ -115,7 +130,13 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		const card = wrap?.querySelector<HTMLElement>('.dimensional-card');
 		if (!wrap || !card) return;
 		wrap.classList.add('is-editing');
-		card.style.setProperty('--edit-width', `${Math.max(10, input.value.length + 2)}ch`);
+		if (ruler) {
+			ruler.font = getComputedStyle(top).font;
+			const widest = Math.max(
+				...[top, bottom].map((f) => ruler.measureText(f.value || f.placeholder).width)
+			);
+			card.style.setProperty('--edit-width', `${Math.ceil(widest)}px`);
+		}
 		// Half-typed input isn't a mistake yet; hold the complaint until
 		// the edit is finished.
 		preview
@@ -123,21 +144,40 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 			?.setAttribute('hidden', '');
 		const s = stage.getBoundingClientRect();
 		const c = card.getBoundingClientRect();
-		input.style.left = `${c.left - s.left + stage.scrollLeft}px`;
-		input.style.width = `${c.width}px`;
-		input.style.top = `${c.bottom - s.top + stage.scrollTop - input.offsetHeight}px`;
+		fields.style.left = `${c.left - s.left + stage.scrollLeft}px`;
+		fields.style.top = `${c.top - s.top + stage.scrollTop}px`;
+		fields.style.width = `${c.width}px`;
+		fields.style.height = `${c.height}px`;
 	}
 
 	function onInput(): void {
 		if (!draft) return;
-		draft = { ...draft, text: input.value };
+		if (bottom.value === '') {
+			// Same rule as the text syntax: a "/" starts the denominator
+			// once a number follows it, and otherwise belongs to a unit
+			// (mile/hr). So "1609 meters / 1 mile" typed straight through
+			// lands in the right places.
+			const typed = splitFields(top.value);
+			if (typed.bottom !== '') {
+				top.value = typed.top;
+				bottom.value = typed.bottom;
+				focusField(bottom);
+			}
+		}
+		draft = { ...draft, text: joinFields({ top: top.value, bottom: bottom.value }) };
 		deps.update(draftSource(draft));
 	}
 
 	function onTab(ev: KeyboardEvent): void {
 		if (!draft) return;
+		// Top, then bottom, then the next card.
+		const blank = draft.text.trim() === '';
+		if (ev.target === (ev.shiftKey ? bottom : top) && !blank) {
+			ev.preventDefault();
+			focusField(ev.shiftKey ? top : bottom);
+			return;
+		}
 		const { line } = draft;
-		const blank = input.value.trim() === '';
 		const at = close()(line);
 		const source = deps.getSource();
 		const cards = cardLines(source);
@@ -146,7 +186,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 			: cards.find((l) => (blank ? l >= at : l > at));
 		if (next !== undefined) {
 			ev.preventDefault();
-			open(next);
+			open(next, ev.shiftKey ? 'bottom' : 'top');
 		} else if (!ev.shiftKey && !blank) {
 			ev.preventDefault();
 			add(appendIndex(source, at));
@@ -156,9 +196,15 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		}
 	}
 
-	input.addEventListener('input', onInput);
-	input.addEventListener('blur', () => void close());
-	input.addEventListener('keydown', (ev) => {
+	fields.addEventListener('input', onInput);
+	fields.addEventListener('focusout', (ev) => {
+		if (!fields.contains(ev.relatedTarget as Node | null)) close();
+	});
+	// Pressing the bar or the padding shouldn't end the edit.
+	fields.addEventListener('mousedown', (ev) => {
+		if (!(ev.target instanceof HTMLInputElement)) ev.preventDefault();
+	});
+	fields.addEventListener('keydown', (ev) => {
 		if (!draft || ev.isComposing) return;
 		const { line } = draft;
 		if (ev.key === 'Enter') {
@@ -170,9 +216,23 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 			focusCard(line);
 		} else if (ev.key === 'Tab') {
 			onTab(ev);
+		} else if (ev.key === 'ArrowDown' && ev.target === top) {
+			ev.preventDefault();
+			focusField(bottom);
+		} else if (ev.key === 'ArrowUp' && ev.target === bottom) {
+			ev.preventDefault();
+			focusField(top);
+		} else if (ev.key === 'Backspace' && ev.target === bottom && bottom.value === '') {
+			ev.preventDefault();
+			focusField(top);
+		} else if (ev.key === '/' && ev.target === top && top.value.trim() === '') {
+			// Nothing on top: "/ 5 km" means 1 over 5 km.
+			ev.preventDefault();
+			focusField(bottom);
 		}
 	});
-	input.addEventListener('paste', (ev) => {
+	fields.addEventListener('paste', (ev) => {
+		const input = ev.target as HTMLInputElement;
 		const raw = ev.clipboardData?.getData('text/plain');
 		if (!raw || !draft) return;
 		const result = normalizeSource(raw.replace(/\r\n?/g, '\n').trim());
@@ -182,7 +242,16 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 			ev.preventDefault();
 			const a = input.value.slice(0, input.selectionStart ?? 0);
 			const b = input.value.slice(input.selectionEnd ?? 0);
-			close(a + result.text + b);
+			const merged = a + result.text + b;
+			// A last pasted line with its own denominator replaces ours.
+			const keepsBottom =
+				bottom.value.trim() !== '' &&
+				splitFields(merged.split('\n').pop() ?? '').bottom === '';
+			close(
+				input === top
+					? merged + (keepsBottom ? ` / ${bottom.value.trim()}` : '')
+					: joinFields({ top: top.value, bottom: merged })
+			);
 		} else if (result.text !== raw) {
 			ev.preventDefault();
 			if (!document.execCommand('insertText', false, result.text)) {
@@ -203,7 +272,12 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		const target = ev.target as HTMLElement;
 		if (target.closest('button')) return;
 		const wrap = target.closest<HTMLElement>('.dimensional-card-wrap[data-source-line]');
-		if (wrap) open(Number(wrap.dataset['sourceLine']));
+		if (wrap) {
+			open(
+				Number(wrap.dataset['sourceLine']),
+				target.closest('.dimensional-den') ? 'bottom' : 'top'
+			);
+		}
 		else close();
 	});
 	preview.addEventListener('keydown', (ev) => {

@@ -556,7 +556,9 @@ function boot(): void {
 	const editor: CardEditor = createCardEditor({
 		preview,
 		stage: $('card-stage'),
-		input: $('card-input') as HTMLInputElement,
+		fields: $('card-fields'),
+		top: $('card-top') as HTMLInputElement,
+		bottom: $('card-bottom') as HTMLInputElement,
 		getSource: () => textarea.value,
 		update: setDocument,
 		finish: finishEdit,

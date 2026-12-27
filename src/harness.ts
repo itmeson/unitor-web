@@ -57,8 +57,10 @@ import {
 	commitDraft,
 	draftPreview,
 	draftSource,
+	joinFields,
 	newDraft,
 	openDraft,
+	splitFields,
 	startChain,
 } from './card-ops';
 import { CORPUS_SNAPSHOT } from './corpus-snapshot';
@@ -1484,6 +1486,31 @@ test('cards: new cards go before the result label, in the right chain', () => {
 test('cards: a first card and a carried result', () => {
 	assertEq(commitDraft({ ...newDraft('', 0), text: '5 km' }).source, '5 km');
 	assertEq(startChain('1 a\n', '2 b'), '1 a\n---\n2 b');
+});
+
+test('fraction: splitting and rejoining a card keeps its meaning', () => {
+	for (const { source } of CORPUS) {
+		for (const line of cardLines(source)) {
+			const text = source.split('\n')[line] ?? '';
+			const { factors } = parseBlock(text);
+			const again = parseBlock(joinFields(splitFields(text))).factors;
+			assertEq(again.length, factors.length, text);
+			assertEq(again[0]?.numerator, factors[0]?.numerator, text);
+			assertEq(again[0]?.denominator, factors[0]?.denominator, text);
+		}
+	}
+});
+
+test('fraction: a unit alone underneath means one of it', () => {
+	assertEq(joinFields({ top: '1609 meters', bottom: 'mile' }), '1609 meters / 1 mile');
+	assertEq(joinFields({ top: '', bottom: '5 km' }), '1 / 5 km');
+	assertEq(joinFields({ top: '30 mile/hr', bottom: '' }), '30 mile/hr');
+});
+
+test('fraction: a slash before a unit stays on top', () => {
+	assertEq(splitFields('30 mile/hr'), { top: '30 mile/hr', bottom: '' });
+	assertEq(splitFields('1609 meters / 1'), { top: '1609 meters', bottom: '1' });
+	assertEq(splitFields('30 mile/hr / 2 s'), { top: '30 mile/hr', bottom: '2 s' });
 });
 
 // ---------- runner ----------
