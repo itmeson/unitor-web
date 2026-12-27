@@ -117,7 +117,7 @@
 		main.workspace {
 			flex: 1;
 			display: grid;
-			grid-template-columns: minmax(280px, 1fr) 2fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 1px;
 			background: var(--unitor-background-modifier-border, #ddd);
 			min-height: 0;
@@ -128,7 +128,16 @@
 		   window gives it the extra space; the palette stays at a
 		   comfortable reading width. */
 		main.workspace.library-open {
+			grid-template-columns: minmax(0, 1fr) minmax(240px, 22rem);
+		}
+		main.workspace.text-open {
+			grid-template-columns: minmax(280px, 1fr) 2fr;
+		}
+		main.workspace.text-open.library-open {
 			grid-template-columns: minmax(280px, 1fr) 2fr minmax(240px, 0.8fr);
+		}
+		main.workspace:not(.text-open) .source-pane {
+			display: none;
 		}
 
 		.pane {
@@ -197,10 +206,30 @@
 			overflow: auto;
 		}
 
-		#preview {
+		.cards-header {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+		}
+		.cards-header span {
 			flex: 1;
+		}
+		.cards-header .app-button:disabled {
+			opacity: 0.45;
+			cursor: default;
+		}
+
+		/* Scrolls the cards and the edit input together. */
+		#card-stage {
+			flex: 1;
+			position: relative;
 			overflow: auto;
-			padding: 0.25rem 0.5rem;
+		}
+
+		#preview {
+			min-height: 100%;
+			box-sizing: border-box;
+			padding: 0.75rem 0.5rem;
 		}
 
 		/* Three-dots menu toggle — hidden on wide screens, shown on
@@ -233,11 +262,18 @@
 
 		@media (max-width: 720px) {
 			main.workspace,
-			main.workspace.library-open {
-				grid-template-columns: 1fr;
-				grid-template-rows: minmax(160px, 1fr) 2fr;
+			main.workspace.library-open,
+			main.workspace.text-open,
+			main.workspace.text-open.library-open {
+				grid-template-columns: minmax(0, 1fr);
 			}
 			main.workspace.library-open {
+				grid-template-rows: 2fr auto;
+			}
+			main.workspace.text-open {
+				grid-template-rows: minmax(160px, 1fr) 2fr;
+			}
+			main.workspace.text-open.library-open {
 				grid-template-rows: minmax(160px, 1fr) 2fr auto;
 			}
 
@@ -440,12 +476,8 @@
 	</header>
 
 	<main class="workspace">
-		<section class="pane" aria-label="Source">
+		<section class="pane source-pane" id="source-pane" aria-label="Source">
 			<div class="pane-header">Source</div>
-			<!-- Transient note after a paste was cleaned up. Silent repair
-			     with a receipt: the student isn't interrupted, but nothing
-			     changes behind their back either. -->
-			<div id="paste-notice" class="paste-notice" role="status" hidden></div>
 			<div class="source-wrap">
 				<!-- Line numbers for the textarea. Kept in sync by app.ts on
 				     input and scroll. Soft wrap is disabled on #source so one
@@ -456,9 +488,22 @@
 			</div>
 		</section>
 
-		<section class="pane" aria-label="Preview">
-			<div class="pane-header">Preview</div>
-			<div id="preview"></div>
+		<section class="pane" aria-label="Cards">
+			<div class="pane-header cards-header">
+				<span>Cards</span>
+				<button id="undo" class="app-button" type="button" title="Undo the last card change (Ctrl+Z)" disabled>Undo</button>
+				<button id="text-toggle" class="app-button" type="button" aria-controls="source-pane" aria-expanded="false" title="Show the cards as lines of text">Edit as text</button>
+			</div>
+			<!-- Transient note after a paste was cleaned up. Silent repair
+			     with a receipt: the student isn't interrupted, but nothing
+			     changes behind their back either. -->
+			<div id="paste-notice" class="paste-notice" role="status" hidden></div>
+			<div id="card-stage">
+				<div id="preview"></div>
+				<!-- The one input used for editing any card. It sits outside
+				     #preview because that is rebuilt on every keystroke. -->
+				<input id="card-input" class="card-input" type="text" aria-label="Card contents" placeholder="5 km" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="done" hidden />
+			</div>
 		</section>
 
 		<aside id="library-panel" class="pane library-panel" aria-label="Library" hidden></aside>

@@ -38,6 +38,8 @@ import { renderDocument, RenderCallbacks } from './render';
 import { tidyDocument } from './parser';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
+import { appendIndex, insertLines, startChain } from './card-ops';
+import { CardEditor, createCardEditor } from './card-editor';
 import {
 	LibraryData,
 	addEntry,
@@ -322,6 +324,9 @@ function boot(): void {
 	const syntaxToggle = $('syntax-toggle') as HTMLButtonElement;
 	const syntaxPanel = $('syntax-panel');
 
+	const textToggle = $('text-toggle') as HTMLButtonElement;
+	const undoButton = $('undo') as HTMLButtonElement;
+
 	const initial = loadInitialState();
 	// In-memory mirror of the library. All mutations produce a new value
 	// (`addEntry`/`removeEntry` are pure), which we then persist and
@@ -378,6 +383,16 @@ function boot(): void {
 	 * own line. Shared by card copy-buttons and by palette clicks so both
 	 * paths produce identical results.
 	 */
+	function insertSnippet(snippet: string): void {
+		if (workspace.classList.contains('text-open')) {
+			insertAtCursor(snippet);
+			return;
+		}
+		editor.commit();
+		const source = textarea.value;
+		replaceDocument(insertLines(source, appendIndex(source, editor.lastLine()), snippet));
+	}
+
 	function insertAtCursor(snippet: string): void {
 		const value = textarea.value;
 		const start = textarea.selectionStart;
@@ -409,13 +424,19 @@ function boot(): void {
 		const callbacks: RenderCallbacks = {
 			onFlip: handleFlip,
 			onFix: handleFix,
-			onCopy: insertAtCursor,
+			onCopy: insertSnippet,
+			onCopyResult: (snippet) => {
+				editor.commit();
+				replaceDocument(startChain(textarea.value, snippet));
+			},
+			onAdd: (line) => editor.add(line),
 			onSave: handleSave,
 			isSaved: (rawLine, label) =>
 				label !== undefined && hasEntry(library, label, rawLine),
 			sigFigs,
 		};
-		renderDocument(source, preview, callbacks);
+		renderDocument(editor.previewSource() ?? source, preview, callbacks);
+		editor.place();
 		renderGutter();
 	}
 
@@ -444,14 +465,11 @@ function boot(): void {
 	 * persistence and the preview all behave identically.
 	 */
 	function handleFix(sourceLine: number, replacement: string): void {
+		const line = editor.commit()(sourceLine);
 		const lines = textarea.value.split('\n');
-		if (sourceLine < 0 || sourceLine >= lines.length) return;
-		lines[sourceLine] = replacement;
-		const updated = lines.join('\n');
-		textarea.value = updated;
-		hasEdited = true;
-		persistState();
-		render(updated);
+		if (line < 0 || line >= lines.length) return;
+		lines[line] = replacement;
+		replaceDocument(lines.join('\n'));
 	}
 
 	/**
@@ -494,27 +512,79 @@ function boot(): void {
 	}
 
 	/**
-	 * Apply a whole new document, as if the user had typed it.
-	 * Used by Tidy; keeps persistence, gutter and preview in step.
+	 * Apply a whole new document as one undoable step. Every change
+	 * other than typing in the textarea ends here.
 	 */
 	function replaceDocument(next: string): void {
-		if (next === textarea.value) return;
-		textarea.value = next;
-		hasEdited = true;
-		persistState();
+		finishEdit(textarea.value, next);
+	}
+
+	// Assigning textarea.value wipes its native undo history, so card
+	// edits need their own. A step only applies while the document is
+	// still what that step produced; typing in the textarea voids it.
+	let undoStack: { before: string; after: string }[] = [];
+
+	function setDocument(next: string): void {
+		if (next !== textarea.value) {
+			textarea.value = next;
+			hasEdited = true;
+			persistState();
+		}
 		render(next);
 	}
 
+	function finishEdit(before: string, after: string): void {
+		if (before !== after) undoStack.push({ before, after });
+		setDocument(after);
+		updateUndo();
+	}
+
+	function updateUndo(): void {
+		if (undoStack[undoStack.length - 1]?.after !== textarea.value) undoStack = [];
+		undoButton.disabled = undoStack.length === 0;
+	}
+
+	function undo(): void {
+		editor.commit();
+		updateUndo();
+		const step = undoStack.pop();
+		if (!step) return;
+		setDocument(step.before);
+		updateUndo();
+	}
+
+	const editor: CardEditor = createCardEditor({
+		preview,
+		stage: $('card-stage'),
+		input: $('card-input') as HTMLInputElement,
+		getSource: () => textarea.value,
+		update: setDocument,
+		finish: finishEdit,
+		notify: showPasteNotice,
+	});
+
+	undoButton.addEventListener('click', undo);
+	document.addEventListener('keydown', (ev) => {
+		if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.key.toLowerCase() !== 'z') return;
+		// Text fields keep their own undo.
+		if ((ev.target as HTMLElement).closest('input, textarea')) return;
+		ev.preventDefault();
+		undo();
+	});
+
+	textToggle.addEventListener('click', () => {
+		const open = workspace.classList.toggle('text-open');
+		textToggle.setAttribute('aria-expanded', String(open));
+		textToggle.textContent = open ? 'Hide text' : 'Edit as text';
+		if (open) textarea.focus();
+	});
+
 	function handleFlip(sourceLine: number): void {
+		const line = editor.commit()(sourceLine);
 		const lines = textarea.value.split('\n');
-		if (sourceLine < 0 || sourceLine >= lines.length) return;
-		const original = lines[sourceLine] ?? '';
-		lines[sourceLine] = flipLine(original);
-		const updated = lines.join('\n');
-		textarea.value = updated;
-		hasEdited = true;
-		persistState();
-		render(updated);
+		if (line < 0 || line >= lines.length) return;
+		lines[line] = flipLine(lines[line] ?? '');
+		replaceDocument(lines.join('\n'));
 	}
 
 	/**
@@ -551,7 +621,7 @@ function boot(): void {
 	// as card copy-buttons); add/delete/import/export mutate the library
 	// and re-render.
 	const paletteCallbacks: PaletteCallbacks = {
-		onInsert: insertAtCursor,
+		onInsert: insertSnippet,
 		onDelete: (index) => {
 			library = removeEntry(library, index);
 			afterLibraryChange();
@@ -752,6 +822,7 @@ function boot(): void {
 		hasEdited = true;
 		persistState();
 		render(textarea.value);
+		updateUndo();
 	});
 
 	sigFigsInput.addEventListener('input', () => {
@@ -764,33 +835,7 @@ function boot(): void {
 	});
 
 
-	// ---------- source ↔ preview linking ----------
-
-	/**
-	 * Given a 0-based line index, select that line in the textarea and
-	 * scroll it into view. Used when clicking a card in the preview.
-	 */
-	function scrollToSourceLine(lineIndex: number): void {
-		const lines = textarea.value.split('\n');
-		if (lineIndex < 0 || lineIndex >= lines.length) return;
-		let start = 0;
-		for (let i = 0; i < lineIndex; i++) start += lines[i]!.length + 1;
-		const end = start + (lines[lineIndex]?.length ?? 0);
-		// Set selection before focusing — focus triggers
-		// updateHighlightFromCursor, and we need the cursor already in
-		// the right place when that fires.
-		textarea.setSelectionRange(start, end);
-		textarea.focus();
-		// Scroll the textarea so the selected line is visible. There's
-		// no native "scroll selection into view" for textareas, but we
-		// can approximate by setting scrollTop proportionally.
-		const lineHeight = textarea.scrollHeight / lines.length;
-		const targetScroll = lineIndex * lineHeight - textarea.clientHeight / 3;
-		textarea.scrollTop = Math.max(0, targetScroll);
-		// Ensure the clicked card is highlighted even if the focus event
-		// ran with stale cursor state.
-		highlightCardForLine(lineIndex);
-	}
+	// ---------- source → card linking ----------
 
 	/**
 	 * Highlight the card in the preview that corresponds to the given
@@ -809,21 +854,6 @@ function boot(): void {
 		const linked = preview.querySelectorAll('.dimensional-card-wrap.is-linked');
 		for (const el of linked) el.classList.remove('is-linked');
 	}
-
-	// Card click → scroll to source line. Delegate on the preview pane;
-	// ignore clicks that land on buttons (flip, copy, star) since those
-	// have their own handlers.
-	preview.addEventListener('click', (ev) => {
-		const target = ev.target as HTMLElement;
-		// Don't interfere with button clicks inside cards.
-		if (target.closest('button')) return;
-		const wrap = target.closest('.dimensional-card-wrap[data-source-line]') as HTMLElement | null;
-		if (!wrap) return;
-		const lineIndex = Number(wrap.dataset['sourceLine']);
-		if (Number.isFinite(lineIndex)) {
-			scrollToSourceLine(lineIndex);
-		}
-	});
 
 	// Source cursor → highlight card. Track selection changes so that
 	// clicking or arrow-keying through the textarea highlights the card

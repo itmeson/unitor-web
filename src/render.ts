@@ -75,6 +75,15 @@ export interface RenderCallbacks {
 	 */
 	onFix?: OnFixCallback;
 	onCopy?: OnCopyCallback;
+	/** Overrides `onCopy` for result cards. */
+	onCopyResult?: OnCopyCallback;
+	/**
+	 * Makes factor cards keyboard-focusable for on-card editing and adds
+	 * a + button per chain, invoked with the new card's source line. Also
+	 * names broken lines "card 2" rather than "line 2", since the source
+	 * text may not be on screen.
+	 */
+	onAdd?: (sourceLine: number) => void;
 	onSave?: OnSaveCallback;
 	isSaved?: IsSavedPredicate;
 	/** Significant figures for result-card values. Defaults to 3. */
@@ -107,13 +116,14 @@ function resultSnippet(
 function attachCopyButton(
 	cardWrap: HTMLElement,
 	snippet: string,
-	onCopy: OnCopyCallback
+	onCopy: OnCopyCallback,
+	title = 'Copy to cursor'
 ): void {
 	const btn = document.createElement('button');
 	btn.className = 'dimensional-copy-btn';
 	btn.textContent = '⧉';
-	btn.setAttribute('aria-label', 'Copy this card into the document');
-	btn.setAttribute('title', 'Copy to cursor');
+	btn.setAttribute('aria-label', title);
+	btn.setAttribute('title', title);
 	btn.setAttribute('type', 'button');
 	// Don't steal focus from the textarea so the cursor stays where the
 	// user last placed it — that's where the copy lands.
@@ -333,14 +343,14 @@ function renderResidualTerms(parent: Element, terms: UnitTerm[]): void {
  * picks up the existing click-to-source and cursor-highlight linking
  * for free.
  */
-function renderErrorCard(row: HTMLElement, err: ParseError): void {
+function renderErrorCard(row: HTMLElement, err: ParseError, name: string): HTMLElement {
 	const wrap = child(row, 'div', {
 		className: 'dimensional-card-wrap',
 		attrs: { 'data-source-line': String(err.line - 1) },
 	});
 	child(wrap, 'div', {
 		className: 'dimensional-label dimensional-error-label',
-		text: `line ${err.line}`,
+		text: name,
 	});
 	const card = child(wrap, 'div', {
 		className: 'dimensional-card dimensional-card-error',
@@ -352,6 +362,28 @@ function renderErrorCard(row: HTMLElement, err: ParseError): void {
 		className: 'dimensional-error-raw',
 		text: err.raw.trim() || '(empty)',
 	});
+	return card;
+}
+
+/** Let a card take focus, so Enter can open it for editing. */
+function makeEditable(card: HTMLElement, name: string, raw: string): void {
+	card.tabIndex = 0;
+	card.setAttribute('role', 'button');
+	card.setAttribute('aria-label', `Edit ${name}: ${raw.trim()}`);
+}
+
+function renderAddButton(
+	parent: HTMLElement,
+	line: number,
+	onAdd: (sourceLine: number) => void,
+	text = '+'
+): void {
+	const btn = child(parent, 'button', {
+		className: 'dimensional-add-btn',
+		text,
+		attrs: { type: 'button', title: 'Add a card', 'aria-label': 'Add a card' },
+	});
+	btn.addEventListener('click', () => onAdd(line));
 }
 
 /**
@@ -366,7 +398,8 @@ function appendParsedBlock(
 	callbacks: RenderCallbacks
 ): void {
 	const { factors, errors, resultLabel } = parsed;
-	const { onFlip, onCopy, onSave, onFix, isSaved, sigFigs = 3 } = callbacks;
+	const { onFlip, onCopy, onSave, onFix, onAdd, isSaved, sigFigs = 3 } = callbacks;
+	const onCopyResult = callbacks.onCopyResult ?? onCopy;
 	const container = child(host, 'div', { className: 'dimensional-block' });
 
 	const { annotated, value, residualUnits } = compute(factors);
@@ -386,6 +419,9 @@ function appendParsedBlock(
 		...errors.map<Slot>((error) => ({ line: error.line - 1, kind: 'error', error })),
 	].sort((a, b) => a.line - b.line);
 
+	const nameOf = (line: number): string =>
+		onAdd ? `card ${slots.findIndex((s) => s.line === line) + 1}` : `line ${line + 1}`;
+
 	if (slots.length > 0) {
 		const row = child(container, 'div', { className: 'dimensional-row' });
 
@@ -394,7 +430,8 @@ function appendParsedBlock(
 				child(row, 'div', { className: 'dimensional-op', text: '×' });
 			}
 			if (slot.kind === 'error') {
-				renderErrorCard(row, slot.error);
+				const broken = renderErrorCard(row, slot.error, nameOf(slot.line));
+				if (onAdd) makeEditable(broken, nameOf(slot.line), slot.error.raw);
 				return;
 			}
 			const f = slot.factor;
@@ -406,6 +443,7 @@ function appendParsedBlock(
 				child(cardWrap, 'div', { className: 'dimensional-label', text: f.label });
 			}
 			const card = child(cardWrap, 'div', { className: 'dimensional-card' });
+			if (onAdd) makeEditable(card, nameOf(slot.line), f.raw);
 			renderQuantityCell(card, f.numerator, 'dimensional-num');
 			if (f.denominator) {
 				child(card, 'div', { className: 'dimensional-bar' });
@@ -429,7 +467,7 @@ function appendParsedBlock(
 				});
 			}
 			if (onCopy) {
-				attachCopyButton(cardWrap, factorSnippet(f.raw, f.label), onCopy);
+				attachCopyButton(cardWrap, factorSnippet(f.raw, f.label), onCopy, onAdd ? 'Duplicate this card' : undefined);
 			}
 			if (onSave) {
 				const saved = Boolean(
@@ -438,6 +476,8 @@ function appendParsedBlock(
 				attachSaveButton(cardWrap, f.raw, f.label, saved, onSave);
 			}
 		});
+
+		if (onAdd) renderAddButton(row, (slots[slots.length - 1]?.line ?? 0) + 1, onAdd);
 
 		// No result unless at least one card parsed — an "=" after a row
 		// of nothing but errors would be claiming an answer we don't have.
@@ -470,21 +510,25 @@ function appendParsedBlock(
 				renderResidualTerms(resultBot, negRes);
 			}
 
-			if (onCopy) {
+			if (onCopyResult) {
 				attachCopyButton(
 					resultWrap,
 					resultSnippet(value, residualUnits, resultLabel, sigFigs),
-					onCopy
+					onCopyResult,
+					onAdd ? 'Start a new chain from this result' : undefined
 				);
 			}
 		}
 	}
 
 	for (const err of errors) {
-		const row = child(container, 'div', { className: 'dimensional-error' });
+		const row = child(container, 'div', {
+			className: 'dimensional-error',
+			attrs: { 'data-source-line': String(err.line - 1) },
+		});
 		child(row, 'span', {
 			className: 'dimensional-error-message',
-			text: `line ${err.line}: ${err.message}`,
+			text: `${nameOf(err.line - 1)}: ${err.message}`,
 		});
 		// Only offered when the diagnostic guessed a correction. The
 		// button rewrites the whole line, so it runs through the same
@@ -497,7 +541,7 @@ function appendParsedBlock(
 				text: 'Apply fix',
 				attrs: {
 					type: 'button',
-					title: `Replace line ${err.line} with:  ${suggestion}`,
+					title: `Replace ${nameOf(err.line - 1)} with:  ${suggestion}`,
 				},
 			});
 			btn.addEventListener('click', () => onFix(sourceLine, suggestion));
@@ -558,4 +602,8 @@ export function renderDocument(
 		}
 		appendParsedBlock(block, host, callbacks);
 	});
+	const { onAdd } = callbacks;
+	if (onAdd && !host.querySelector('.dimensional-add-btn')) {
+		renderAddButton(host, source.trimEnd().split('\n').length, onAdd, '+ Add a card');
+	}
 }

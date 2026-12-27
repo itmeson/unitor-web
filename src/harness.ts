@@ -51,6 +51,16 @@ import {
 import { CORPUS, CORPUS_GROUPS, CorpusEntry, describeDocument } from './corpus';
 import { normalizeSource, describeNormalization } from './normalize';
 import { DiagnosticCode } from './diagnostics';
+import {
+	appendIndex,
+	cardLines,
+	commitDraft,
+	draftPreview,
+	draftSource,
+	newDraft,
+	openDraft,
+	startChain,
+} from './card-ops';
 import { CORPUS_SNAPSHOT } from './corpus-snapshot';
 
 interface Case {
@@ -1415,6 +1425,65 @@ test('corpus: ids are unique and snapshot has no orphans', () => {
 			fail(`snapshot has "${id}" but corpus.ts does not. Run \`npm run test:update-corpus\`.`);
 		}
 	}
+});
+
+// ---------- on-card editing ----------
+
+/** Open `line`, type `text`, commit. */
+function editCard(source: string, line: number, text: string) {
+	const draft = openDraft(source, line);
+	if (!draft) throw new Error(`no line ${line}`);
+	return commitDraft({ ...draft, text });
+}
+
+test('cards: every corpus line survives open-and-commit', () => {
+	for (const { source } of CORPUS) {
+		for (const line of cardLines(source)) {
+			const lines = source.split('\n');
+			const typed = (lines[line] ?? '').trim();
+			lines[line] = typed;
+			assertEq(editCard(source, line, typed).source, lines.join('\n'), source);
+		}
+	}
+});
+
+test('cards: an open card is always drawn, whatever is typed', () => {
+	for (const text of ['', ' ', '#', '# note', '---', '5', '5 km /']) {
+		const draft = { ...newDraft('5 km\n\n# answer', 1), text };
+		assertEq(cardLines(draftPreview(draft)).includes(1), true, text);
+	}
+});
+
+test('cards: emptying a card never leaves a blank line in the source', () => {
+	const draft = openDraft('1 a\n2 b\n3 c', 1);
+	assertEq(draft && draftSource({ ...draft, text: '' }), '1 a\n3 c');
+});
+
+test('cards: deleting takes the label and keeps the chain whole', () => {
+	const labelled = editCard('1 a\n# x\n2 b\n3 c', 2, '');
+	assertEq(labelled.source, '1 a\n3 c');
+	assertEq(labelled.map(3), 1);
+	const spaced = editCard('1 a\n\n2 b\n\n3 c', 2, '');
+	assertEq(spaced.source, '1 a\n\n3 c');
+	assertEq(spaced.map(4), 2);
+});
+
+test('cards: abandoning a new card changes nothing', () => {
+	const done = commitDraft(newDraft('# x\n1 a\n2 b', 1));
+	assertEq(done.source, '# x\n1 a\n2 b');
+	assertEq(done.map(2), 1);
+});
+
+test('cards: new cards go before the result label, in the right chain', () => {
+	const source = '1 a\n# first\n---\n2 b\n# second';
+	assertEq(appendIndex(source), 4);
+	assertEq(appendIndex(source, 0), 1);
+	assertEq(appendIndex(''), 0);
+});
+
+test('cards: a first card and a carried result', () => {
+	assertEq(commitDraft({ ...newDraft('', 0), text: '5 km' }).source, '5 km');
+	assertEq(startChain('1 a\n', '2 b'), '1 a\n---\n2 b');
 });
 
 // ---------- runner ----------

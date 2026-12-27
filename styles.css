@@ -722,3 +722,93 @@
 	border-bottom: 1px solid var(--unitor-background-modifier-border, #eee);
 	background: var(--unitor-background-secondary, #f6f6f6);
 }
+
+/* ------------------------------------------------------------------
+   On-card editing. The open card keeps showing its live fraction and
+   grows a strip at the bottom, which .card-input is positioned over.
+   ------------------------------------------------------------------ */
+
+.dimensional-card[role="button"] {
+	cursor: text;
+}
+
+.dimensional-card[role="button"]:hover {
+	border-color: var(--unitor-text-muted);
+}
+
+.dimensional-card:focus-visible {
+	outline: 2px solid #4a7cbf;
+	outline-offset: 2px;
+}
+
+.dimensional-card-wrap.is-editing .dimensional-card {
+	box-sizing: border-box;
+	font-size: 1rem;
+	min-width: calc(var(--edit-width, 10ch) + 1.5rem);
+	padding-bottom: 2.7rem;
+	border: 1px solid #4a7cbf;
+	box-shadow: 0 0 0 2px rgba(74, 124, 191, 0.3);
+	opacity: 1;
+	/* --edit-width is in ch, so this must match .card-input's font. */
+	font-family: var(--unitor-font-mono);
+}
+
+.dimensional-card-wrap.is-editing .dimensional-cell {
+	font-family: var(--unitor-font-text);
+}
+
+/* Half-typed text isn't an error yet, and the input already shows it. */
+.dimensional-card-wrap.is-editing .dimensional-card-error .dimensional-cell {
+	visibility: hidden;
+}
+
+/* These would sit on top of the input. */
+.dimensional-card-wrap.is-editing > button,
+.dimensional-card-wrap.is-editing .dimensional-error-label,
+.dimensional-error[hidden] {
+	display: none;
+}
+
+.card-input {
+	position: absolute;
+	box-sizing: border-box;
+	height: 2.4rem;
+	border: 1px solid #4a7cbf;
+	border-radius: 0 0 6px 6px;
+	outline: 0;
+	padding: 0 0.6rem;
+	background: var(--unitor-background-primary-alt);
+	color: var(--unitor-text-normal);
+	font-family: var(--unitor-font-mono);
+	/* Below 16px, iOS zooms the page when the input takes focus. */
+	font-size: 1rem;
+	text-align: center;
+}
+
+.card-input[hidden] {
+	display: none;
+}
+
+.dimensional-add-btn {
+	align-self: flex-end;
+	min-width: 2.5rem;
+	height: 2.5rem;
+	margin: 0 0.25rem 2px;
+	padding: 0 0.75rem;
+	border: 1px dashed var(--unitor-text-muted);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--unitor-text-normal);
+	font: inherit;
+	font-size: 1.1rem;
+	cursor: pointer;
+}
+
+.dimensional-add-btn:hover {
+	background: var(--unitor-interactive-hover);
+}
+
+.dimensional-add-btn:focus-visible {
+	outline: 2px solid #4a7cbf;
+	outline-offset: 2px;
+}

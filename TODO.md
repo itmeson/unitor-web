@@ -181,7 +181,13 @@
 
 ### In progress / next
 
-- **Nothing in flight.** The syntax revision shipped complete. The next
+- **On-card editing (trial).** Branch `card-editing` types a whole card
+  on one line; branch `fraction-editing` types into the top and bottom
+  of the fraction. Students try both before either reaches `master`.
+  Still open: editing labels on the card, and hiding the result while a
+  card in the chain is broken.
+
+- **Nothing else in flight.** The syntax revision shipped complete. The next
   move is classroom use: the change is large and the corpus can only
   prove that behaviour didn't regress, not that students find the new
   rules easier.

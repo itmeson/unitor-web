@@ -31,9 +31,14 @@ Start by reading, in order:
 
 ## File & folder conventions
 - `src/app.ts` is the DOM entry point: persistence, share link, flip
-  wiring. Keep DOM-touching code contained to `app.ts` and `render.ts`.
-- `src/render.ts` is the only other file that touches the DOM. It is a
-  pure function of the source string; no global state.
+  wiring. Keep DOM-touching code contained to `app.ts`, `render.ts` and
+  `card-editor.ts`.
+- `src/render.ts` draws the cards. It is a pure function of the source
+  string; no global state.
+- `src/card-editor.ts` is on-card editing: one floating input, kept
+  outside `#preview` because that is rebuilt on every keystroke. Its
+  pure half is `src/card-ops.ts`. The source string is still the only
+  document; a card edit replaces one line of it.
 - `src/normalize.ts` repairs pasted typography (U+2212, ×, superscripts,
   NBSP). Wired to the textarea's `paste` event only — never to `input`,
   because the preview re-parses on every keystroke and `.2` is a prefix
