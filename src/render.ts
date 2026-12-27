@@ -84,6 +84,8 @@ export interface RenderCallbacks {
 	 * text may not be on screen.
 	 */
 	onAdd?: (sourceLine: number) => void;
+	/** Adds a "New row" button below the chains. */
+	onNewRow?: () => void;
 	onSave?: OnSaveCallback;
 	isSaved?: IsSavedPredicate;
 	/** Significant figures for result-card values. Defaults to 3. */
@@ -381,7 +383,7 @@ function renderAddButton(
 	const btn = child(parent, 'button', {
 		className: 'dimensional-add-btn',
 		text,
-		attrs: { type: 'button', title: 'Add a card', 'aria-label': 'Add a card' },
+		attrs: { type: 'button', title: 'Add a card', 'aria-label': 'Add a card', 'data-insert-line': String(line) },
 	});
 	btn.addEventListener('click', () => onAdd(line));
 }
@@ -602,8 +604,15 @@ export function renderDocument(
 		}
 		appendParsedBlock(block, host, callbacks);
 	});
-	const { onAdd } = callbacks;
+	const { onAdd, onNewRow } = callbacks;
 	if (onAdd && !host.querySelector('.dimensional-add-btn')) {
 		renderAddButton(host, source.trimEnd().split('\n').length, onAdd, '+ Add a card');
+	} else if (onNewRow) {
+		const btn = child(host, 'button', {
+			className: 'dimensional-new-row-btn',
+			text: '+ New row',
+			attrs: { type: 'button', title: 'Start a separate calculation below' },
+		});
+		btn.addEventListener('click', () => onNewRow());
 	}
 }

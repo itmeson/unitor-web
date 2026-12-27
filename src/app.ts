@@ -430,6 +430,7 @@ function boot(): void {
 				replaceDocument(startChain(textarea.value, snippet));
 			},
 			onAdd: (line) => editor.add(line),
+			onNewRow: () => editor.addRow(),
 			onSave: handleSave,
 			isSaved: (rawLine, label) =>
 				label !== undefined && hasEntry(library, label, rawLine),

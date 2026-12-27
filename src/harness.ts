@@ -58,6 +58,7 @@ import {
 	draftPreview,
 	draftSource,
 	joinFields,
+	newChainDraft,
 	newDraft,
 	openDraft,
 	splitFields,
@@ -1511,6 +1512,17 @@ test('fraction: a slash before a unit stays on top', () => {
 	assertEq(splitFields('30 mile/hr'), { top: '30 mile/hr', bottom: '' });
 	assertEq(splitFields('1609 meters / 1'), { top: '1609 meters', bottom: '1' });
 	assertEq(splitFields('30 mile/hr / 2 s'), { top: '30 mile/hr', bottom: '2 s' });
+});
+
+test('cards: a new row is its own chain, and leaves no trace if abandoned', () => {
+	for (const source of ['1 a\n# x', '1 a\n# x\n', '1 a\n# x\n---\n\n---']) {
+		const draft = newChainDraft(source);
+		assertEq(cardLines(draftPreview(draft)).includes(draft.line), true, source);
+		assertEq(commitDraft({ ...draft, text: '2 b' }).source, '1 a\n# x\n---\n2 b');
+		assertEq(draftSource(draft), source);
+		assertEq(commitDraft(draft).source, source);
+	}
+	assertEq(commitDraft({ ...newChainDraft(''), text: '2 b' }).source, '2 b');
 });
 
 // ---------- runner ----------

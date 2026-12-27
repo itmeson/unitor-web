@@ -17,6 +17,7 @@ import {
 	draftPreview,
 	draftSource,
 	joinFields,
+	newChainDraft,
 	newDraft,
 	openDraft,
 	splitFields,
@@ -45,6 +46,8 @@ export interface CardEditorDeps {
 export interface CardEditor {
 	open: (line: number, where?: Where) => void;
 	add: (line: number) => void;
+	/** Open a new card in a new row below the others. */
+	addRow: () => void;
 	/** End any edit in progress; translates a drawn line number. */
 	commit: () => Committed['map'];
 	/** What to draw instead of the source, while a card is open. */
@@ -124,6 +127,12 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		begin(newDraft(source, target), source);
 	}
 
+	function addRow(): void {
+		close();
+		const source = deps.getSource();
+		begin(newChainDraft(source), source);
+	}
+
 	function place(): void {
 		if (!draft) return;
 		const wrap = wrapFor(draft.line);
@@ -192,7 +201,10 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 			add(appendIndex(source, at));
 		} else {
 			// An empty last card: let Tab leave, or the keyboard is trapped.
-			preview.querySelector<HTMLElement>('.dimensional-add-btn')?.focus();
+			const row = appendIndex(source, Math.max(0, blank ? at - 1 : at));
+			preview
+				.querySelector<HTMLElement>(`.dimensional-add-btn[data-insert-line="${row}"]`)
+				?.focus();
 		}
 	}
 
@@ -294,6 +306,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	return {
 		open,
 		add,
+		addRow,
 		commit: () => close(),
 		previewSource: () => (draft ? draftPreview(draft) : null),
 		place,
