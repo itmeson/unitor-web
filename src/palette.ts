@@ -108,7 +108,7 @@ function renderAddForm(host: Element, callbacks: PaletteCallbacks): void {
 		attrs: {
 			type: 'text',
 			placeholder: 'Factor (e.g. 1609 m / 1 mi)',
-			'aria-label': 'Source text for the new factor',
+			'aria-label': 'The new factor',
 		},
 	});
 	const addBtn = child(form, 'button', {
@@ -159,7 +159,7 @@ function renderList(
 		// The delete button stops propagation so it doesn't also insert.
 		const clickTarget = child(row, 'button', {
 			className: 'library-entry-body',
-			attrs: { type: 'button', title: 'Insert this factor at the cursor' },
+			attrs: { type: 'button', title: 'Add this factor as a card' },
 		});
 		child(clickTarget, 'div', {
 			className: 'library-entry-label',

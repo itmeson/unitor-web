@@ -35,6 +35,21 @@ mobile. Good for "follow along, build it yourself" exercises.
 4. Add screenshots to a `screenshots/` subfolder and reference them
    with `<img src="screenshots/filename.png">`.
 
+## Describing the calculator to students
+
+Students build a chain on the cards themselves, so write steps in terms
+of what they click:
+
+- **+ Add a card** (empty calculator), **+** (next card in the row) and
+  **+ New row** (separate calculation).
+- Click the top or bottom of a card to edit it; Enter saves.
+- **Edit as text** shows the same chain as lines of text. It's the
+  quickest way to paste in a whole example or clear the calculator, and
+  the only way to edit a label that's already there.
+
+The screenshots in `resources/` were taken at double resolution, so
+each `<img>` has a `width` set to its normal size.
+
 ## Hosting
 
 These pages are static HTML — no build step. They work when:

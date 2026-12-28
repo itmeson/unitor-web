@@ -389,7 +389,7 @@
 				class="app-button"
 				type="button"
 				data-default-label="Tidy"
-				title="Rewrite the source in canonical spacing, without changing what it means"
+				title="Tidy the spacing on every card, without changing what it means"
 			>Tidy</button>
 			<button
 				id="recents-toggle"
@@ -413,7 +413,7 @@
 				class="app-button"
 				type="button"
 				data-default-label="Copy share link"
-				title="Copy a link to this computation that restores the current source"
+				title="Copy a link to this computation that brings back these cards and your library"
 			>Copy share link</button>
 			<!-- Anchor-styled-as-button so native middle-click / cmd-click
 			     tab-management still works. href is kept in sync with the
@@ -452,6 +452,11 @@
 					follows it, and part of a compound unit otherwise.
 					Spaces don't matter.
 				</p>
+				<p class="syntax-note">
+					Click the top or bottom of a card to type there. Or type
+					the whole card on top: at a <code>/</code> followed by a
+					number, the cursor moves to the bottom.
+				</p>
 				<table class="syntax-table">
 					<tr><td><code>5 km</code></td><td>a value and a unit</td></tr>
 					<tr><td><code>5km</code></td><td>the same card — spacing is free</td></tr>
@@ -461,8 +466,8 @@
 					<tr><td><code>4*pi*6.4^2 m^2</code></td><td>arithmetic in the value</td></tr>
 					<tr><td><code>(pi) m^2</code></td><td>parentheses when it starts with a constant</td></tr>
 					<tr><td><code>/ 5 km</code></td><td>an omitted numerator means 1</td></tr>
-					<tr><td><code># label</code></td><td>captions the card below it</td></tr>
-					<tr><td><code>---</code></td><td>starts a new block</td></tr>
+					<tr><td><code># label</code></td><td>in <b>Edit as text</b>: captions the card on the next line</td></tr>
+					<tr><td><code>---</code></td><td>in <b>Edit as text</b>: starts a new row</td></tr>
 				</table>
 			</div>
 			<div

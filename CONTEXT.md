@@ -17,11 +17,11 @@ appears on a final card on the right. The goal is to make the
 *reasoning* of dimensional analysis visible and interactive, not just
 the arithmetic.
 
-This repo contains a port-in-progress from an Obsidian plugin to a
-standalone web app. The Obsidian plugin is complete and working; the
-web app is being built fresh here. The plugin source is the reference
-implementation — the core logic (parser, compute, formatter,
-expression evaluator) ports almost directly.
+This repo is the standalone web app, live at
+<https://itmeson.github.io/unitor-web/>. It began as a port of an
+Obsidian plugin, which shares the core logic (parser, compute,
+formatter, expression evaluator). The port is finished. Sections marked
+*historical* below are the original plan, kept for the reasoning.
 
 The author is a high school science teacher (Mark Betnel,
 mbetnel@seattleacademy.org). He built the plugin for his own use and
@@ -48,9 +48,11 @@ now wants a version students can access without installing anything.
 
 ## Input syntax
 
-A "block" is the text the user types. Each non-empty, non-comment
-line is a **factor** (one card in the chain). The result card is
-computed automatically.
+The document is one string. Each non-empty, non-comment line is a
+**factor** (one card in the chain); a "block" is one chain, shown to
+users as a row. The result card is computed automatically. Users
+normally type on the cards and never see this text; see "Editing
+model".
 
 ### The rule
 
@@ -77,25 +79,27 @@ around the operators are optional; a space *inside* a term is not
 
 ### Factor as a fraction (line-level division)
 
-A ` / ` with spaces on both sides splits a line into numerator and
-denominator, producing a fraction card:
+A `/` followed by a value splits a line into numerator and denominator,
+producing a fraction card:
 
 ```
 1.609 km / 1 mi
 1 J / 1 kg*m^2*s^-2
 ```
 
-The space rule distinguishes line-level `/` (fraction card) from
-unit-level `/` (compound unit).
+A `/` followed by a unit is unit-level division (compound unit) instead.
+Spaces play no part.
 
 ### Expression cards
 
-Backtick-delimited arithmetic in the numerator or denominator:
+Arithmetic in the numerator or denominator:
 
 ```
-`4*pi*6.4^2` m^2
-`(3*10^8)^2` m^2/s^2
+4*pi*6.4^2 m^2
+(3*10^8)^2 m^2/s^2
 ```
+
+Older documents wrap the arithmetic in backticks, which still works.
 
 The expression is evaluated at parse time. Constants `pi`, `π`, `e`
 are recognised. The pretty-printed expression (`4·π·6.4²`) appears on
@@ -108,7 +112,7 @@ that card:
 
 ```
 # surface area of Earth
-`4*pi*6.4^2` m^2
+4*pi*6.4^2 m^2
 ```
 
 A trailing `# label` at the end of the block (with no factor after
@@ -142,7 +146,29 @@ source text (string)
 ```
 
 All pure functions. No mutation of input. Errors are collected and
-displayed per-line rather than aborting the whole block.
+displayed per card rather than aborting the whole block, but the block's
+result is withheld (shown as "?") while any of its cards is broken:
+`compute` sees only the cards that parsed, so its answer would be wrong.
+
+## Editing model
+
+The source string is the only document. The hidden textarea holds it,
+the URL encodes it, and every edit is a change to it.
+
+- Opening a card lifts its line out of the document as a `Draft`
+  (`src/card-ops.ts`). Committing puts the edited line back; committing
+  an empty card deletes it and its label.
+- `src/card-editor.ts` floats one pair of inputs, laid out as a fraction,
+  over the open card. They live outside `#preview`, which is rebuilt on
+  every keystroke; inputs inside it would lose focus each time.
+- `splitFields` / `joinFields` convert between a line and its top and
+  bottom, using the parser's own rule for `/`.
+- Changes made on cards go through `replaceDocument` or `finishEdit` in
+  `app.ts`, which record undo steps.
+
+A one-line version of card editing was tried first and dropped: it was
+more confusing than the original two panes. It survives on the
+`card-editing` branch.
 
 ### Key types (from the plugin)
 
@@ -161,7 +187,7 @@ interface ComputedResult { annotated: AnnotatedFactor[]; value: number;
 
 ---
 
-## Source files to port
+## Source files to port (historical)
 
 These four files from `src/` are pure logic with no Obsidian
 dependency. They need only minor adjustments (imports, module format):
@@ -185,7 +211,7 @@ rewritten as standalone DOM functions rather than using Obsidian's
 
 ---
 
-## What needs to be built new
+## What needs to be built new (historical)
 
 1. **Input UI** — a `<textarea>` where the user types factor lines,
    live-updating a preview panel. In the Obsidian plugin this was the
@@ -242,7 +268,7 @@ The palette colors (chosen to work on both light and dark backgrounds):
 
 ---
 
-## Feature backlog (carry forward from plugin)
+## Feature backlog from the plugin (historical; see `TODO.md`)
 
 **High priority for web app:**
 - Card flipping (click to invert a factor)
@@ -265,7 +291,10 @@ The palette colors (chosen to work on both light and dark backgrounds):
 
 ---
 
-## Open architectural questions to discuss before coding
+## Original architectural questions (historical)
+
+Settled as: TypeScript + esbuild; one document split into rows; the URL
+as the only store of content.
 
 1. **TypeScript + esbuild vs. plain JS?** The plugin uses TS with
    `noUncheckedIndexedAccess` and strict mode. Keeping this gives

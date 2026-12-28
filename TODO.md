@@ -179,19 +179,28 @@
   sequence; previously a broken line vanished and every later card
   shifted left.
 
+- **On-card editing (Dec 2026).** Cards are typed on directly, into the
+  top and bottom of the fraction, replacing the always-visible text pane.
+  Adds + / New row buttons, undo, and an "Edit as text" toggle for the
+  old pane. A row with a broken card shows "?" instead of a result.
+  Supersedes `card-editing-proposal.docx`. A one-line variant was built
+  first and dropped as more confusing than the two panes. Clicking a card
+  now edits it rather than selecting its source line. See "Editing model"
+  in `CONTEXT.md`.
+
+- **Tutorial rewrite.** `starter_work.html` now teaches on-card editing
+  and no longer says spaces are required.
+
 ### In progress / next
 
-- **On-card editing (trial).** Branch `card-editing` types a whole card
-  on one line; branch `fraction-editing` types into the top and bottom
-  of the fraction. Students try both before either reaches `master`.
-  Leaning to `fraction-editing`: one-line card editing was more confusing
-  than the original two panes. A row with a broken card now shows "?"
-  instead of a result. Still open: editing labels on the card.
+- **Nothing in flight.** The syntax revision and on-card editing have both
+  shipped. The next move is classroom use: the harness can only prove
+  that behaviour didn't regress, not that students find it easier.
 
-- **Nothing else in flight.** The syntax revision shipped complete. The next
-  move is classroom use: the change is large and the corpus can only
-  prove that behaviour didn't regress, not that students find the new
-  rules easier.
+- **Card editing follow-ups.** Editing labels on the card (today: Edit as
+  text). Inserting a row between others, and reordering cards and rows.
+  The open card's own units lose their cancellation colours while it is
+  being typed in. Not yet tried with a screen reader.
 
 - **Issue 1 — "calculations on cards is not intuitive" — still
   undiagnosed.** The one piece of student feedback not yet acted on,
@@ -207,11 +216,9 @@
   1.34`. Roughly half a day, and worth building even if that is not what
   they meant.
 
-- **Tutorial rewrites.** `tutorials/*.html` still teach the old syntax —
-  everything in them remains valid, but they present backticks and
-  mandatory spacing as though required. Deferred deliberately, not
-  forgotten. The README, CONTEXT and the in-app syntax popover are all
-  current, so a student who reads any of those gets the new story.
+- **`tutorials/starter_tutorial.html` is unfinished.** It is still the
+  template, with placeholder text, links and screenshots, and it is
+  deployed. Finish it or remove it. `starter_work.html` is current.
 
 ### Under consideration
 

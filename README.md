@@ -1,7 +1,7 @@
 # Unitor
 
 A pedagogical dimensional-analysis tool for physics and science students.
-Write a chain of factor cards, see units cancel between them in matching
+Build a chain of factor cards, see units cancel between them in matching
 colors, and read the final quantity off the result card.
 
 This is the standalone web-app version. Its older sibling is an Obsidian
@@ -12,7 +12,8 @@ evaluator) is shared between them.
 
 ## What it looks like
 
-Type a block like this into the textarea:
+Each card is a quantity or a fraction you type directly onto it. This
+chain, written out as text with one card per line, converts a speed:
 
 ```
 #speed in miles per hour
@@ -23,12 +24,33 @@ Type a block like this into the textarea:
 #speed in meters per sec
 ```
 
-The preview renders a horizontal row of cards joined by `×` and `=`. Each
+On screen it is a horizontal row of cards joined by `×` and `=`. Each
 conversion factor cancels a unit against its neighbor — `mile` cancels
 with `mile`, `hr` with `hr`, `min` with `min` — in matching colors, so a
 student can see the dimensional bookkeeping as they set it up. The
 residual units on the result card are `meters / sec`, with the numeric
 answer filled in. The `#` lines label the first and last cards.
+
+## Editing cards
+
+- **Add:** **+ Add a card** in an empty calculator, **+** at the end of a
+  row, or **+ New row** for a separate calculation with its own result.
+- **Edit:** click the top or bottom of a card and type. Everything
+  updates as you go. Enter or clicking away saves; Esc puts the card
+  back as it was.
+- **Fractions:** type `1609 meters / 1 mile` straight through and the
+  cursor moves to the bottom at the `1`. In `30 mile/hr` the `/` stays on
+  top, because a unit follows it. A unit alone on the bottom means one
+  of it: `mile` becomes `1 mile`.
+- **Move:** Tab goes from top to bottom to the next card, and starts a
+  new card after the last one in the document. The up and down arrows
+  switch halves.
+- **Delete:** clear a card and press Enter. Its label goes with it.
+- **Undo:** the Undo button, or Ctrl+Z when you aren't typing.
+- **Paste:** several lines pasted onto a card become several cards.
+- **Edit as text** shows the document as plain text beside the cards,
+  one card per line. Both stay in step. Use it to edit labels or paste a
+  whole document.
 
 ## Input syntax
 
@@ -44,10 +66,10 @@ denominator exactly when a number follows it, and otherwise belongs to a
 compound unit. **Whitespace is not significant** — `5km` and `5 km` are
 the same card, and so are `1 hr/60 min` and `1 hr / 60 min`.
 
-Each non-empty, non-comment line is a factor (one card); the result card
-is computed automatically. `---` lines or two or more consecutive blank
-lines split the textarea into independent blocks, each with its own
-result card.
+The same syntax works on a card and in **Edit as text**, where each
+non-empty, non-comment line is a factor (one card). The result card is
+computed automatically. In the text, `---` lines or two or more
+consecutive blank lines start a new row with its own result card.
 
 - **Basic quantity:** `5 km`, `9.8 m/s^2`, `0.5 kg*m^2/s^2`. `*` is
   unit-level multiplication, `/` followed by a unit is unit-level
@@ -72,55 +94,57 @@ result card.
   quantity.
 - **Labels:** a `# label` line immediately before a factor attaches a
   caption above that card. A trailing `# label` at the end of a block
-  (with no factor after it) labels the result card.
+  (with no factor after it) labels the result card. Labels are edited in
+  **Edit as text**.
 
-Parse errors are reported per-line below the preview; one bad line
-doesn't break the rest of the block. Where Unitor can tell what you
+Errors are reported below the row, naming the card. While a card can't be
+read, that row's result shows **?** rather than an answer that leaves the
+card out; other rows aren't affected. Where Unitor can tell what you
 meant, the message names the fix and an **Apply fix** button rewrites
-the line for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
+the card for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
 `.2 m/s` → `0.2 m/s`, and a pasted `−` (typographic minus) → `-`.
 
 ## Interactive features
 
-- **Live preview.** Every keystroke re-renders.
-- **Multi-block documents.** `---` or 2+ blank lines split the textarea
-  into independent blocks, each rendered with its own result card and a
-  thin separator between them.
+- **On-card editing.** Described above. Every keystroke re-renders.
+- **Multiple rows.** Each row is an independent calculation with its own
+  result card and a thin separator between them.
 - **Cancellation.** Matching unit slots between adjacent cards are struck
   through in a color unique to that pair (8-color palette, cycles if
   there are more than 8 pairs).
 - **Flip buttons (⇅).** Each factor card has a small flip button that
-  swaps its numerator and denominator and rewrites the corresponding
-  source line.
+  swaps its numerator and denominator.
 - **Paste repair.** Pasting from a document, PDF or search result
   silently converts typographic characters the parser can't read —
   `−` (U+2212) to `-`, `×` and `·` to `*`, `m²` to `m^2`, non-breaking
   spaces, `½` to `0.5` — and says what it changed. Paste
   `3 × 10⁸ m/s` out of a textbook and the card renders `3 × 10⁸` back.
   Runs on paste only, never while typing.
-- **Tidy.** A header button that rewrites the source in canonical
+- **Tidy.** A header button that puts every card in canonical
   spacing (`5km` → `5 km`, `1 hr/60 min` → `1 hr / 60 min`, `/ 5 km` →
   `1 / 5 km`) without changing what anything means — `3*10^8` stays
-  `3*10^8`. Lines that don't parse are left alone.
+  `3*10^8`. Cards that don't parse are left alone.
 - **Syntax help.** A header popover with the one-sentence rule and ten
   worked examples.
 - **Explained errors with one-click fixes.** Parse failures are named
   in plain language rather than reported as "could not parse quantity",
   and carry a stable code, a column, and — where the intent is
-  guessable — a corrected line applied by an **Apply fix** button.
-- **Copy buttons (⧉).** Each card has a copy button that inserts the
-  card's source at the textarea cursor. Result cards synthesize a
-  parseable factor line from the rounded value and residual units.
+  guessable — a corrected card applied by an **Apply fix** button.
+- **Copy buttons (⧉).** On a factor card, adds a duplicate. On a result
+  card, starts a new row from the result, using the rounded value and
+  residual units. While **Edit as text** is open, a factor card's copy
+  goes in at the text cursor instead.
 - **Star buttons (☆/★).** Toggle a factor into/out of the library
   palette. Unlabeled cards prompt for a label first.
 - **Library palette.** A side panel (toggled from the header) listing
-  saved conversion factors. Click a row to insert it at the cursor.
+  saved conversion factors. Click a row to add it as a card, or, while
+  **Edit as text** is open, to insert it at the text cursor.
   Import/export as JSON files, so teachers can distribute curated factor
   sets and students can build their own over time.
 - **Shareable URLs.** Source and library are deflate-compressed and
   base64url-encoded into a `?d=` query parameter. The "Copy share link"
   button copies the current URL; anyone who opens it sees the same
-  source and library. A clipboard fallback via `document.execCommand`
+  cards and library. A clipboard fallback via `document.execCommand`
   handles Canvas/LMS iframe embeds where the modern Clipboard API is
   blocked by Permissions Policy. Legacy URLs using the older `?lib=` +
   `#source` format are still decoded on boot.
@@ -171,7 +195,11 @@ Any static host will serve it. There is no backend.
 ```
 src/
   app.ts         — entry point: DOM wiring, persistence, flip/copy/star/
-                   share/recents UI, mobile menu toggle
+                   share/recents UI, undo, mobile menu toggle
+  card-editor.ts — on-card editing: the floating fraction inputs, focus
+                   and keyboard handling
+  card-ops.ts    — the pure half of card editing: opening, committing,
+                   adding and deleting cards as changes to source lines
   render.ts      — DOM renderer (pure function of source string)
   parser.ts      — parseBlock, parseDocument, parseLine,
                    parseUnitExpression, flipLine
@@ -179,6 +207,7 @@ src/
   format.ts      — formatResultValue, superscript, prettyPrintExpression,
                    serializeResultAsFactorLine
   diagnostics.ts — parse-failure explanations and suggested fixes
+  normalize.ts   — repairs typographic characters in pasted text
   corpus.ts      — regression fixture: every documented example, plus
                    intended-change and guard cases
   corpus-snapshot.ts — GENERATED pin of current behaviour
@@ -189,11 +218,11 @@ src/
   recents.ts     — localStorage-backed recent-URLs list with labels and
                    relative-time formatting
   compress.ts    — deflate + base64url encoding for URL state
-  harness.ts     — test harness (73 tests)
+  harness.ts     — test harness
 scripts/
   run-harness.mjs — bundles src/harness.ts and runs it under node
-index.html       — app shell: header, two-pane layout, library panel,
-                   mobile menu styles
+index.html       — app shell: header, cards pane, optional text pane,
+                   library panel, mobile menu styles
 styles.css       — card rendering, library palette, recents dropdown;
                    self-contained CSS custom properties with dark-mode
                    override via prefers-color-scheme
@@ -201,9 +230,9 @@ esbuild.config.mjs — dev server + production bundler
 ```
 
 `parser.ts`, `compute.ts`, `format.ts`, `expression.ts`, `library.ts`,
-`recents.ts`, and `compress.ts` have zero DOM or browser dependencies
-and can be run in Node directly. `render.ts`, `palette.ts`, and `app.ts`
-are the files that touch the DOM.
+`recents.ts`, `card-ops.ts`, and `compress.ts` have zero DOM or browser
+dependencies and can be run in Node directly. `render.ts`, `palette.ts`,
+`card-editor.ts`, and `app.ts` are the files that touch the DOM.
 
 ## Author
 
