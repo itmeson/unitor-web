@@ -842,3 +842,14 @@
 	margin: 0.5rem;
 	font-size: 0.95rem;
 }
+
+/* The answer is held back while a card in the row can't be read. */
+.dimensional-result.is-withheld {
+	border-style: dashed;
+	color: var(--unitor-text-muted);
+}
+
+.dimensional-withheld-note {
+	font-size: 0.75em;
+	white-space: nowrap;
+}

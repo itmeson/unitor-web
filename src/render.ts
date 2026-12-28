@@ -18,6 +18,7 @@
  */
 
 import { parseBlock, parseDocument, ParseError, ParseResult, UnitTerm } from './parser';
+import { PLACEHOLDER } from './card-ops';
 import { compute, AnnotatedFactor, AnnotatedUnitTerm, AnnotatedQuantity } from './compute';
 import {
 	formatResultValue,
@@ -493,6 +494,24 @@ function appendParsedBlock(
 			const resultCard = child(resultWrap, 'div', {
 				className: 'dimensional-card dimensional-result',
 			});
+
+			// `compute` only sees the cards that parsed, so its answer
+			// silently leaves the broken ones out. Withhold it: a wrong
+			// answer that looks right is worse than none. A card opened but
+			// not typed in yet is no mistake, and doesn't count.
+			const broken = errors.filter((e) => e.raw.trim() !== PLACEHOLDER);
+			if (broken.length > 0) {
+				const numbers = broken.map((e) => nameOf(e.line - 1).replace(/^\D+/, ''));
+				const noun = onAdd ? 'card' : 'line';
+				resultCard.classList.add('is-withheld');
+				child(resultCard, 'div', { className: 'dimensional-value', text: '?' });
+				child(resultCard, 'div', {
+					className: 'dimensional-withheld-note',
+					text: `check ${noun}${numbers.length > 1 ? 's' : ''} ${numbers.join(', ')}`,
+				});
+				return listErrors();
+			}
+
 			const posRes = residualUnits.filter((u) => u.exponent > 0);
 			const negRes = residualUnits.filter((u) => u.exponent < 0);
 
@@ -523,30 +542,34 @@ function appendParsedBlock(
 		}
 	}
 
-	for (const err of errors) {
-		const row = child(container, 'div', {
-			className: 'dimensional-error',
-			attrs: { 'data-source-line': String(err.line - 1) },
-		});
-		child(row, 'span', {
-			className: 'dimensional-error-message',
-			text: `${nameOf(err.line - 1)}: ${err.message}`,
-		});
-		// Only offered when the diagnostic guessed a correction. The
-		// button rewrites the whole line, so it runs through the same
-		// textarea-splice path as the flip button.
-		const { suggestion } = err;
-		if (suggestion !== undefined && onFix) {
-			const sourceLine = err.line - 1;
-			const btn = child(row, 'button', {
-				className: 'dimensional-error-fix',
-				text: 'Apply fix',
-				attrs: {
-					type: 'button',
-					title: `Replace ${nameOf(err.line - 1)} with:  ${suggestion}`,
-				},
+	listErrors();
+
+	function listErrors(): void {
+		for (const err of errors) {
+			const row = child(container, 'div', {
+				className: 'dimensional-error',
+				attrs: { 'data-source-line': String(err.line - 1) },
 			});
-			btn.addEventListener('click', () => onFix(sourceLine, suggestion));
+			child(row, 'span', {
+				className: 'dimensional-error-message',
+				text: `${nameOf(err.line - 1)}: ${err.message}`,
+			});
+			// Only offered when the diagnostic guessed a correction. The
+			// button rewrites the whole line, so it runs through the same
+			// textarea-splice path as the flip button.
+			const { suggestion } = err;
+			if (suggestion !== undefined && onFix) {
+				const sourceLine = err.line - 1;
+				const btn = child(row, 'button', {
+					className: 'dimensional-error-fix',
+					text: 'Apply fix',
+					attrs: {
+						type: 'button',
+						title: `Replace ${nameOf(err.line - 1)} with:  ${suggestion}`,
+					},
+				});
+				btn.addEventListener('click', () => onFix(sourceLine, suggestion));
+			}
 		}
 	}
 }
