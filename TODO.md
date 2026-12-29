@@ -199,6 +199,11 @@
   Moving is copy, place, delete; dragging waits for evidence that
   students need it.
 
+- **Term-start pass (Dec 2026).** Tutorial templates preview as working
+  pages with every edit spot marked `EDIT`; `tutorials/README.md` covers
+  making, checking and publishing one. The header collapses into the ⋮
+  menu below 860px, since it overlapped beside tutorial instructions.
+
 ### In progress / next
 
 - **Nothing in flight.** The syntax revision and on-card editing have both

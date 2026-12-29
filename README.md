@@ -8,7 +8,9 @@ This is the standalone web-app version. Its older sibling is an Obsidian
 plugin; the pure-logic core (parser, compute, formatter, expression
 evaluator) is shared between them.
 
-**Live demo:** <https://itmeson.github.io/unitor-web/>
+**Live site:** <https://itmeson.github.io/unitor-web/>
+
+**Writing a tutorial?** See [`tutorials/README.md`](tutorials/README.md).
 
 ## What it looks like
 
@@ -102,8 +104,8 @@ Errors are reported below the row, naming the card. While a card can't be
 read, that row's result shows **?** rather than an answer that leaves the
 card out; other rows aren't affected. Where Unitor can tell what you
 meant, the message names the fix and an **Apply fix** button rewrites
-the card for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
-`.2 m/s` → `0.2 m/s`, and a pasted `−` (typographic minus) → `-`.
+the card for you — `km` → `1 km`, `pi m^2` → `(pi) m^2`, and a pasted
+`−` (typographic minus) → `-`.
 
 ## Interactive features
 
@@ -143,8 +145,7 @@ the card for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
   palette. Unlabeled cards prompt for a label first.
 - **Library palette.** A side panel (toggled from the header) listing
   saved conversion factors. Click a row to copy it, then choose where it
-  goes, as with ⧉.
-  Import/export as JSON files, so teachers can distribute curated factor
+  goes, as with ⧉. Import/export as JSON files, so teachers can distribute curated factor
   sets and students can build their own over time.
 - **Shareable URLs.** Source and library are deflate-compressed and
   base64url-encoded into a `?d=` query parameter. The "Copy share link"
@@ -170,7 +171,7 @@ preference.
 
 ## Running locally
 
-Requirements: Node.js 16 or newer. (Only needed for development — the
+Requirements: Node.js 18 or newer. (Only needed for development — the
 built app is static HTML/CSS/JS.)
 
 ```
@@ -195,6 +196,12 @@ Other scripts:
 The app is a static site: `index.html`, `styles.css`, and `dist/app.js`.
 Any static host will serve it. There is no backend.
 
+Pushing to `master` publishes the app and everything in `tutorials/` to
+GitHub Pages, usually within a few minutes
+(`.github/workflows/pages.yml`). The workflow builds but doesn't run the
+tests, so run `npm test` first. Work that isn't ready belongs on another
+branch.
+
 ## Project layout
 
 ```
@@ -216,7 +223,7 @@ src/
   corpus.ts      — regression fixture: every documented example, plus
                    intended-change and guard cases
   corpus-snapshot.ts — GENERATED pin of current behaviour
-  expression.ts  — recursive-descent evaluator for backtick expressions
+  expression.ts  — recursive-descent evaluator for arithmetic in values
   library.ts     — pure in-memory library store (add, remove, has,
                    import/export, URL encode/decode)
   palette.ts     — DOM renderer for the library side panel
@@ -226,6 +233,8 @@ src/
   harness.ts     — test harness
 scripts/
   run-harness.mjs — bundles src/harness.ts and runs it under node
+tutorials/       — student tutorials, the templates for new ones, and a
+                   guide to writing and publishing them
 index.html       — app shell: header, cards pane, optional text pane,
                    library panel, mobile menu styles
 styles.css       — card rendering, library palette, recents dropdown;

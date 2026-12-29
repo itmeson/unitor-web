@@ -294,6 +294,12 @@
 				grid-template-rows: minmax(160px, 1fr) 2fr auto;
 			}
 
+		}
+
+		/* The header runs out of room well before the cards do. A
+		   side-by-side tutorial gives the calculator about 60% of the
+		   window, so this applies on most laptops. */
+		@media (max-width: 860px) {
 			/* Show the three-dots toggle, collapse actions into a
 			   dropdown anchored to the top-right of the header. */
 			.menu-toggle {
@@ -415,7 +421,7 @@
 				aria-controls="recents-panel"
 				aria-expanded="false"
 				aria-haspopup="true"
-				title="Recover a recent URL from this browser"
+				title="Reopen recent work from this browser"
 			>Recent</button>
 			<button
 				id="library-toggle"
@@ -423,14 +429,14 @@
 				type="button"
 				aria-controls="library-panel"
 				aria-expanded="false"
-				title="Show or hide the saved-factors palette"
+				title="Show or hide your saved factors"
 			>Show library</button>
 			<button
 				id="share-link"
 				class="app-button"
 				type="button"
 				data-default-label="Copy share link"
-				title="Copy a link to this computation that brings back these cards and your library"
+				title="Copy a link that brings back these cards and your library"
 			>Copy share link</button>
 			<!-- Anchor-styled-as-button so native middle-click / cmd-click
 			     tab-management still works. href is kept in sync with the
@@ -444,7 +450,7 @@
 				href="#"
 				target="_blank"
 				rel="noopener"
-				title="Open this computation in a full browser tab"
+				title="Open this calculator in a full browser tab"
 			>Open in new tab ↗</a>
 			<!-- Recents dropdown. Rendered by src/app.ts from the localStorage
 			     recents list. Absolutely positioned against the .actions

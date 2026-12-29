@@ -1,8 +1,19 @@
 <!doctype html>
+<!--
+	Scrolling template: one column of text with calculators embedded in it.
+
+	To make a new tutorial, copy this file within the tutorials/ folder and
+	change the copy. Every spot to change is marked EDIT; when a search for
+	EDIT finds nothing, you've done them all. The page works as it stands,
+	so you can preview it at any point.
+
+	How to preview, take screenshots and publish: tutorials/README.md
+-->
 <html lang="en">
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<!-- EDIT: page title, shown on the browser tab -->
 	<title>Tutorial Title — Unitor</title>
 	<style>
 		/* ── Reset & base ────────────────────────────────────── */
@@ -185,29 +196,31 @@
 <body>
 	<article class="tutorial">
 
+		<!-- EDIT: title and one-line description -->
 		<h1>Tutorial Title</h1>
 		<p class="subtitle">A one-line description of what this tutorial covers.</p>
 
-		<!-- ─── Section 1 ─────────────────────────────────── -->
+		<!-- EDIT: first section -->
 		<h2>Section Heading</h2>
 
 		<p>
 			Explanatory text goes here. You can use <code>inline code</code>
-			for unit expressions or what to type on a card.
+			for units or for what to type on a card.
 		</p>
 
 		<p>
-			Describe what the student should observe in the calculator
-			below, or what they should try typing.
+			Describe what the student should notice in the calculator below,
+			or what they should try changing.
 		</p>
 
-		<!-- Calculator embed: change the src URL to load a specific
-		     example. Use a ?d= URL from the "Copy share link" button
-		     to capture any source + library + sig figs state. -->
+		<!-- EDIT: what this calculator starts with. Set it up in Unitor,
+		     click "Copy share link", and paste the part of the link from
+		     ?d= onward after ../index.html below. For an empty calculator,
+		     use just ../index.html -->
 		<div class="calculator-embed">
 			<iframe
-				src="../?d=PASTE_SHARE_LINK_QUERY_HERE"
-				title="Unitor calculator — example name"
+				src="../index.html?d=RYxLCsAgEEO7nlMEPIBKQeh52gEFtTLT3r9-Fl3mJXlGG_OFVFFSZkVjQbxfod1NYqOQD-5A4YdFYeEnJ48oPYUxqzRgXVH5JPNb121oe7F9"
+				title="Unitor calculator: speed conversion"
 				loading="lazy"
 			></iframe>
 			<div class="embed-caption">
@@ -215,10 +228,14 @@
 			</div>
 		</div>
 
-		<!-- ─── Section 2 ─────────────────────────────────── -->
+		<!-- EDIT: second section -->
 		<h2>Another Section</h2>
 
-		<p>More explanation. You can show a whole chain as text, one card per line. Students can click <strong>Edit as text</strong> and paste it in:</p>
+		<p>
+			To give students a whole calculation to start from, show it as
+			text, one card per line. They click <strong>Edit as text</strong>
+			and paste it in:
+		</p>
 
 		<pre><code>#speed in miles per hour
 30 mile/hr
@@ -227,13 +244,15 @@
 1 min / 60 sec
 #speed in meters per sec</code></pre>
 
-		<!-- Optional screenshot -->
+		<!-- EDIT: a screenshot, or delete the whole <figure>. Set width to
+		     half the image's real width if it was taken on a
+		     high-resolution screen. -->
 		<figure>
-			<img src="screenshots/example.png" alt="Description of what the screenshot shows" />
+			<img src="resources/speed-example.png" width="802" alt="The finished row: 30 miles per hour times three conversion factors equals 13.4 meters per second" />
 			<figcaption>Caption describing the screenshot.</figcaption>
 		</figure>
 
-		<!-- Callout for tips or warnings -->
+		<!-- EDIT: a tip or warning, or delete the whole callout -->
 		<div class="callout">
 			<p>
 				<strong>Tip:</strong> Click the ⇅ button on any card to flip
@@ -241,19 +260,23 @@
 			</p>
 		</div>
 
-		<!-- Another calculator with a different example -->
+		<!-- EDIT: another calculator, or delete it. "tall" gives it more
+		     height, for two or more rows. -->
 		<div class="calculator-embed tall">
 			<iframe
-				src="../?d=PASTE_ANOTHER_SHARE_LINK_HERE"
-				title="Unitor calculator — second example"
+				src="../index.html"
+				title="Unitor calculator: try your own"
 				loading="lazy"
 			></iframe>
+			<div class="embed-caption">
+				An empty calculator for students to use themselves.
+			</div>
 		</div>
 
-		<!-- ─── Navigation ────────────────────────────────── -->
+		<!-- EDIT: links to other tutorials, or delete the whole <nav> -->
 		<nav class="nav-footer">
-			<a href="previous-tutorial.html">&larr; Previous: Topic Name</a>
-			<a href="next-tutorial.html">Next: Topic Name &rarr;</a>
+			<a href="starter_work.html">&larr; Previous: Unitor Tutorial</a>
+			<a href="../index.html">Open the calculator &rarr;</a>
 		</nav>
 
 	</article>

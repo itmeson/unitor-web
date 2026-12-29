@@ -274,7 +274,7 @@ function diagnoseBackticks(line: string): Diagnostic | null {
 	if (count % 2 === 0) return null;
 	return {
 		code: 'unclosed-backtick',
-		message: 'This line has an opening ` with no closing ` after the expression.',
+		message: 'This card has an opening ` with no closing ` after the expression.',
 		column: last,
 	};
 }
@@ -289,7 +289,7 @@ function diagnoseAddition(line: string): Diagnostic | null {
 		code: 'addition-not-supported',
 		message:
 			"Unitor chains multiply — adding and subtracting cards isn't supported yet. " +
-			'Each line is a factor in one multiplication.',
+			'Each card is a factor in one multiplication.',
 		column: line.length - line.trimStart().length,
 	};
 }
@@ -498,8 +498,8 @@ function diagnoseRaw(line: string, parts: string[], oracle: ParserOracle): Diagn
 		return {
 			code: 'too-many-divisions',
 			message:
-				`A card can hold one " / ", but this line has ${parts.length - 1}. ` +
-				'Split it into one factor per line.',
+				`A card can hold one " / ", but this one has ${parts.length - 1}. ` +
+				'Split it into separate cards.',
 		};
 	}
 

@@ -1,8 +1,19 @@
 <!doctype html>
+<!--
+	Side-by-side template: instructions on the left, one calculator on the right.
+
+	To make a new tutorial, copy this file within the tutorials/ folder and
+	change the copy. Every spot to change is marked EDIT; when a search for
+	EDIT finds nothing, you've done them all. The page works as it stands,
+	so you can preview it at any point.
+
+	How to preview, take screenshots and publish: tutorials/README.md
+-->
 <html lang="en">
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<!-- EDIT: page title, shown on the browser tab -->
 	<title>Workbench Title — Unitor</title>
 	<style>
 		/* ── Reset & base ────────────────────────────────────── */
@@ -249,65 +260,73 @@
 		<!-- ─── Left: scrollable instructions ─────────────── -->
 		<div class="instructions">
 
+			<!-- EDIT: title and one-line description -->
 			<h1>Workbench Title</h1>
-			<p class="subtitle">Follow along step by step in the calculator on the right.</p>
+			<p class="subtitle">Follow along step by step in the calculator.</p>
 
+			<!-- EDIT: what this exercise is about -->
 			<h2>Getting Started</h2>
 
 			<p>
-				Introductory explanation. The calculator on the right is
-				pre-loaded with the starting state for this exercise.
+				Say what the student will work out. The calculator already has
+				the first card in it: a speed of <code>30 mile/hr</code>. In
+				this exercise they convert it to meters per second.
 			</p>
 
+			<!-- EDIT: the steps. Copy an <li>...</li> to add one; the
+			     numbers update themselves. -->
 			<ol class="steps">
 				<li>
 					<p>
-						First instruction. Tell the student what to type or
-						observe. Use <code>inline code</code> for what to
-						type on a card.
+						Tell the student what to click and what to type. Click
+						the <strong>+</strong> next to the first card and type
+						<code>1609 meters / 1 mile</code>, then press Enter.
 					</p>
 				</li>
 				<li>
 					<p>
-						Second instruction. You can show a card for them
-						to add with the <strong>+</strong> button:
+						Point out what changed. The miles cancel, so the result
+						is now in meters per hour.
 					</p>
-					<pre><code>1609 meters / 1 mile</code></pre>
 				</li>
 				<li>
-					<p>
-						Third instruction. Describe what they should see in
-						the result card after adding this factor.
-					</p>
+					<p>Give several cards at once like this:</p>
+					<pre><code>1 hr / 60 min
+1 min / 60 sec</code></pre>
 				</li>
 			</ol>
 
-			<h2>Next Concept</h2>
-
-			<p>
-				More explanation building on the previous section.
-			</p>
-
-			<!-- Optional screenshot showing expected state -->
+			<!-- EDIT: a screenshot, or delete the whole <figure>. Set width
+			     to half the image's real width if it was taken on a
+			     high-resolution screen. -->
 			<figure>
-				<img src="screenshots/expected-state.png" alt="Calculator showing the completed chain" />
+				<img src="resources/speed-example.png" width="802" alt="The finished row: 30 miles per hour times three conversion factors equals 13.4 meters per second" />
 				<figcaption>Your calculator should look like this after step 3.</figcaption>
 			</figure>
 
+			<!-- EDIT: a self-check, or delete the whole callout -->
 			<div class="callout">
 				<p>
 					<strong>Check:</strong> Your result card should show
-					<code>13.4 meters/sec</code>. If not, look for a
-					mismatched unit in your chain.
+					<code>13.4 meters/sec</code>. If a unit didn't cancel, check
+					that you spelled it the same way on both cards. If the
+					result is <strong>?</strong>, read the red message under
+					the row.
 				</p>
 			</div>
 
+			<!-- EDIT: practice problems -->
 			<h2>Practice</h2>
 
 			<p>
-				Now try these on your own. Click <strong>+ New row</strong> and
-				set up a new chain to convert...
+				Now try these on your own. Click <strong>+ New row</strong> for
+				each one.
 			</p>
+
+			<ul>
+				<li>First practice problem.</li>
+				<li>Second practice problem.</li>
+			</ul>
 
 		</div>
 
@@ -317,12 +336,12 @@
 		<!-- ─── Right: sticky calculator ──────────────────── -->
 		<div class="calculator-pane">
 			<div class="pane-header">Calculator</div>
-			<!-- Change src to a ?d= URL from "Copy share link" to
-			     pre-load the starting state for this exercise.
-			     Use ../ if co-hosted, or the full GitHub Pages URL
-			     if embedding from Canvas / another site. -->
+			<!-- EDIT: what the calculator starts with. Set it up in
+			     Unitor, click "Copy share link", and paste the part of the
+			     link from ?d= onward after ../index.html below.
+			     For an empty calculator, use just ../index.html -->
 			<iframe
-				src="../?d=PASTE_SHARE_LINK_QUERY_HERE"
+				src="../index.html?d=Uy4uSE1N4TI2UMjNzEnVzyhiAAA"
 				title="Unitor calculator"
 			></iframe>
 		</div>

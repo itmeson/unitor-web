@@ -681,7 +681,7 @@ function boot(): void {
 		let finalLabel = label;
 		if (!finalLabel) {
 			const entered = window.prompt(
-				'Label for this factor (shown in the library palette):',
+				'Label for this factor (shown in the library):',
 				''
 			);
 			if (entered === null) return; // user cancelled
@@ -787,7 +787,7 @@ function boot(): void {
 			clearBtn.textContent = 'Clear';
 			clearBtn.title = 'Remove all recent URLs from this browser';
 			clearBtn.addEventListener('click', () => {
-				if (!window.confirm('Clear all recent URLs?')) return;
+				if (!window.confirm('Clear your recent work from this browser?')) return;
 				recents = clearRecents();
 				saveRecents(recents);
 				renderRecentsPanel();

@@ -1070,7 +1070,7 @@ const DIAGNOSTIC_CASES: DiagnosticCase[] = [
 	{
 		source: '5 m / 2 s / 3 kg',
 		code: 'too-many-divisions',
-		says: ['one factor per line'],
+		says: ['separate cards'],
 		fix: null,
 	},
 	{

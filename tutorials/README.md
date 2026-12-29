@@ -1,68 +1,144 @@
-# Tutorial templates
+# Writing a tutorial
 
-Two HTML templates for building instructional pages around Unitor.
+Everything for tutorials lives in this folder:
 
-## Templates
+| File | What it is |
+| --- | --- |
+| `template-workbench.html` | Template: instructions on the left, one calculator on the right. Best for "follow along and build it". |
+| `template-tutorial.html` | Template: one column of text with small calculators embedded in it. Best for "read, then try". |
+| `starter_work.html` | The finished introductory tutorial, and a good example to copy from. |
+| `resources/` | Screenshots. |
 
-### `template-tutorial.html` — Scrolling tutorial
+A tutorial is one HTML file. There's nothing to build, and publishing is
+a push to `master`.
 
-Single-column page with prose, screenshots, and inline calculator
-embeds at natural breakpoints. Each embed is a self-contained iframe
-pre-loaded with a worked example. Good for "read then interact"
-lessons where you want multiple small examples.
+## Make one
 
-### `template-workbench.html` — Side-by-side workbench
+These steps are for PowerShell on Windows. On a Mac, use `cp` for `copy`
+and `npm` for `npm.cmd`.
 
-Two-column layout: scrollable instructions on the left, a persistent
-full-height calculator on the right. The calculator stays visible as
-the student works through numbered steps. Collapses to stacked on
-mobile. Good for "follow along, build it yourself" exercises.
+1. **Get the latest version and copy a template.** Name the copy with
+   lowercase letters and hyphens, since the name becomes the web address.
+   Keep it in this folder, or its links to the calculator will break.
 
-## How to use
-
-1. Copy a template and rename it (e.g. `speed-conversion.html`).
-2. Edit the title, subtitle, and content sections.
-3. For each calculator embed, open Unitor, set up the example you
-   want, and click "Copy share link." Paste the `?d=...` portion
-   into the iframe's `src` attribute:
-   ```html
-   <iframe src="../?d=PASTE_HERE" ...></iframe>
    ```
-   If embedding from Canvas or another domain, use the full URL:
-   ```html
-   <iframe src="https://itmeson.github.io/unitor-web/?d=PASTE_HERE" ...></iframe>
+   cd $HOME\Projects\unitor-web
+   git switch master
+   git pull
+   copy tutorials\template-workbench.html tutorials\density.html
    ```
-4. Add screenshots to a `screenshots/` subfolder and reference them
-   with `<img src="screenshots/filename.png">`.
 
-## Describing the calculator to students
+2. **Start the preview,** and leave it running:
 
-Students build a chain on the cards themselves, so write steps in terms
-of what they click:
+   ```
+   npm.cmd run dev
+   ```
 
-- **+ Add a card** (empty calculator), **+** (next card in the row) and
+   Open <http://127.0.0.1:5173/tutorials/density.html>. Reload the page
+   to see each change you save.
+
+3. **Edit the copy.** Every spot to change is marked `EDIT` in a comment.
+   Delete each comment as you finish with it. When a search for `EDIT`
+   finds nothing, you're done.
+
+4. **Set what each calculator starts with.** Build the starting cards in
+   [Unitor](https://itmeson.github.io/unitor-web/) and click **Copy share
+   link**. Take the part of the link from `?d=` onward and put it after
+   `../index.html`:
+
+   ```html
+   <iframe src="../index.html?d=abc123..." title="..."></iframe>
+   ```
+
+   For an empty calculator, use `src="../index.html"`. The link also
+   carries your library and sig figs setting. That's a handy way to give
+   students a set of factors, but check that the library holds only what
+   you want them to see.
+
+5. **Add screenshots,** if you want them. On Windows, press
+   Win+Shift+S, select the cards, and save the image in `resources/` with
+   a name that says which tutorial it's from, like
+   `density-step-2.png`. Then:
+
+   ```html
+   <img src="resources/density-step-2.png" width="420" alt="What it shows" />
+   ```
+
+   `width` is the size on the page. Write `alt` text that a student who
+   can't see the image could work from.
+
+## Check it
+
+- Do every step yourself in the preview, typing exactly what the page
+  says to type.
+- Search the file for `EDIT`.
+- Make the browser window narrow. On a phone, the side-by-side layout
+  puts the calculator below all of the instructions, so that layout works
+  best on a laptop or tablet.
+
+## Publish it
+
+```
+git add tutorials
+git status
+git commit -m "Add density tutorial"
+git push origin master
+```
+
+`git status` lists what you're about to publish. Check that it's only
+your tutorial and its images.
+
+Within a few minutes the tutorial is live at the address of the site plus
+its file name:
+
+    https://itmeson.github.io/unitor-web/tutorials/density.html
+
+If it isn't, look for a red X on the
+[Actions page](https://github.com/itmeson/unitor-web/actions).
+
+Nothing on the site links to a new tutorial, so give students the
+address. Everything in this folder on `master` is public, including
+drafts. To keep a draft private, don't commit it yet.
+
+**To change it later,** edit the file and publish it the same way. The
+address stays the same. **To take it down,** run
+`git rm tutorials\density.html`, then commit and push.
+
+## Put it in Canvas
+
+A plain link is simplest, and gives students the whole window. To embed
+the page instead, use the full address:
+
+```html
+<iframe src="https://itmeson.github.io/unitor-web/tutorials/density.html"
+        width="100%" height="800" title="Density tutorial"></iframe>
+```
+
+## Writing instructions for students
+
+Students build calculations on the cards, so say what to click:
+
+- **+ Add a card** (empty calculator), **+** (next card in the row), and
   **+ New row** (separate calculation).
-- Click the top or bottom of a card to edit it; Enter saves.
-- **Edit as text** shows the same chain as lines of text. It's the
-  quickest way to paste in a whole example or clear the calculator, and
-  the only way to edit a label that's already there.
+- Click the top or bottom of a card to change it. Enter saves.
+- **✕** deletes a card, **⇅** flips it, and **⧉** copies it: click
+  **Place here** or **Place in new row** to put the copy somewhere.
+- **Edit as text** shows the cards as lines of text. It's the quickest
+  way to paste in a whole calculation or clear the calculator, and the
+  only way to change a label that's already there.
+- The other buttons (Syntax, Tidy, Recent, Show library, Copy share link)
+  are behind a **⋮** menu when the calculator is narrow, as it is beside
+  instructions on most laptops.
 
-The screenshots in `resources/` were taken at double resolution, so
-each `<img>` has a `width` set to its normal size.
+Two things that catch students out:
 
-## Hosting
+- Units cancel only when they're spelled the same: `foot` and `feet` are
+  different units.
+- Reloading the tutorial puts the calculator back to its starting cards.
+  Work can usually be reopened from **Recent**, but **Copy share link** is
+  the reliable way to save it.
 
-These pages are static HTML — no build step. They work when:
+## Changing how the templates look
 
-- **Co-hosted** (served from the same GitHub Pages site as Unitor):
-  iframe `src` uses a relative path like `../?d=...`.
-- **Embedded in Canvas / LMS**: use the full `https://...` URL for
-  the iframe src. The calculator's `execCommand` clipboard fallback
-  handles the restricted Permissions Policy in Canvas iframes.
-
-## Customization
-
-Both templates use CSS custom properties at the top of their
-`<style>` block for colors, fonts, and sizing. Adjust these to
-match your course site's look if needed. Dark mode is handled
-automatically via `prefers-color-scheme`.
+Colors, fonts and sizes are set at the top of each file's `<style>`
+block. Dark mode follows the student's device.

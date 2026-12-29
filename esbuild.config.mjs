@@ -4,7 +4,7 @@ import process from "process";
 const banner =
 `/*
  * Unitor — dimensional analysis for physics students
- * Bundled by esbuild. Source: https://github.com/mbetnel/unitor-web
+ * Bundled by esbuild. Source: https://github.com/itmeson/unitor-web
  */
 `;
 
