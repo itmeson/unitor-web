@@ -55,6 +55,7 @@ import {
 	appendIndex,
 	cardLines,
 	commitDraft,
+	deleteCard,
 	draftPreview,
 	draftSource,
 	joinFields,
@@ -1523,6 +1524,31 @@ test('cards: a new row is its own chain, and leaves no trace if abandoned', () =
 		assertEq(commitDraft(draft).source, source);
 	}
 	assertEq(commitDraft({ ...newChainDraft(''), text: '2 b' }).source, '2 b');
+});
+
+test('cards: deleting a row\'s only card removes the row', () => {
+	const doc = '1 a\n---\n# x\n2 b\n# result\n---\n3 c';
+	const middle = deleteCard(doc, 3);
+	assertEq(middle.source, '1 a\n---\n3 c');
+	assertEq(middle.map(6), 2);
+	assertEq(deleteCard(doc, 0).source, '# x\n2 b\n# result\n---\n3 c');
+	assertEq(deleteCard(doc, 6).source, '1 a\n---\n# x\n2 b\n# result');
+	assertEq(deleteCard('1 a\n\n\n2 b', 3).source, '1 a');
+	assertEq(deleteCard('# x\n1 a\n# r', 1).source, '');
+});
+
+test('cards: deleting any corpus card removes that card and no other', () => {
+	for (const { source } of CORPUS) {
+		const before = cardLines(source).map((l) => source.split('\n')[l]);
+		cardLines(source).forEach((line, i) => {
+			const after = deleteCard(source, line).source;
+			assertEq(
+				cardLines(after).map((l) => after.split('\n')[l]),
+				before.filter((_, j) => j !== i),
+				source
+			);
+		});
+	}
 });
 
 // ---------- runner ----------

@@ -38,7 +38,12 @@ export type OnFlipCallback = (sourceLine: number) => void;
  * label` line followed by a factor line). The app layer handles where
  * to splice it.
  */
-export type OnCopyCallback = (snippet: string) => void;
+/** Which card a copy came from: a factor's line, or a result's last factor. */
+export interface CopyOrigin {
+	line: number;
+	result: boolean;
+}
+export type OnCopyCallback = (snippet: string, from: CopyOrigin) => void;
 
 /**
  * Callback to save (or unsave) a factor card to the library. Receives
@@ -76,8 +81,13 @@ export interface RenderCallbacks {
 	 */
 	onFix?: OnFixCallback;
 	onCopy?: OnCopyCallback;
-	/** Overrides `onCopy` for result cards. */
-	onCopyResult?: OnCopyCallback;
+	/** Adds a ✕ button to factor and broken cards. */
+	onDelete?: (sourceLine: number) => void;
+	/**
+	 * Set while a copied card is waiting to be placed. The + and New row
+	 * buttons then offer to place it, and its origin is highlighted.
+	 */
+	placing?: { from?: CopyOrigin };
 	/**
 	 * Makes factor cards keyboard-focusable for on-card editing and adds
 	 * a + button per chain, invoked with the new card's source line. Also
@@ -116,9 +126,27 @@ function resultSnippet(
  * Attach a small "copy this card" button to a card wrapper. Styled
  * identically to the flip button but positioned on the left.
  */
+function attachDeleteButton(
+	cardWrap: HTMLElement,
+	line: number,
+	name: string,
+	onDelete: (sourceLine: number) => void
+): void {
+	const btn = child(cardWrap, 'button', {
+		className: 'dimensional-delete-btn',
+		text: '✕',
+		attrs: { type: 'button', title: 'Delete this card', 'aria-label': `Delete ${name}` },
+	});
+	btn.addEventListener('click', (e) => {
+		e.stopPropagation();
+		onDelete(line);
+	});
+}
+
 function attachCopyButton(
 	cardWrap: HTMLElement,
 	snippet: string,
+	from: CopyOrigin,
 	onCopy: OnCopyCallback,
 	title = 'Copy to cursor'
 ): void {
@@ -136,7 +164,7 @@ function attachCopyButton(
 	});
 	btn.addEventListener('click', (e) => {
 		e.stopPropagation();
-		onCopy(snippet);
+		onCopy(snippet, from);
 	});
 	cardWrap.appendChild(btn);
 }
@@ -379,12 +407,14 @@ function renderAddButton(
 	parent: HTMLElement,
 	line: number,
 	onAdd: (sourceLine: number) => void,
-	text = '+'
+	text = '+',
+	placing = false
 ): void {
+	const title = placing ? 'Place the copied card in this row' : 'Add a card';
 	const btn = child(parent, 'button', {
-		className: 'dimensional-add-btn',
-		text,
-		attrs: { type: 'button', title: 'Add a card', 'aria-label': 'Add a card', 'data-insert-line': String(line) },
+		className: `dimensional-add-btn${placing ? ' is-place' : ''}`,
+		text: placing ? 'Place here' : text,
+		attrs: { type: 'button', title, 'aria-label': title, 'data-insert-line': String(line) },
 	});
 	btn.addEventListener('click', () => onAdd(line));
 }
@@ -401,8 +431,10 @@ function appendParsedBlock(
 	callbacks: RenderCallbacks
 ): void {
 	const { factors, errors, resultLabel } = parsed;
-	const { onFlip, onCopy, onSave, onFix, onAdd, isSaved, sigFigs = 3 } = callbacks;
-	const onCopyResult = callbacks.onCopyResult ?? onCopy;
+	const { onFlip, onCopy, onDelete, onSave, onFix, onAdd, isSaved, placing } = callbacks;
+	const { sigFigs = 3 } = callbacks;
+	const isOrigin = (line: number, result: boolean): boolean =>
+		placing?.from?.line === line && placing.from.result === result;
 	const container = child(host, 'div', { className: 'dimensional-block' });
 
 	const { annotated, value, residualUnits } = compute(factors);
@@ -435,6 +467,9 @@ function appendParsedBlock(
 			if (slot.kind === 'error') {
 				const broken = renderErrorCard(row, slot.error, nameOf(slot.line));
 				if (onAdd) makeEditable(broken, nameOf(slot.line), slot.error.raw);
+				if (onDelete && broken.parentElement) {
+					attachDeleteButton(broken.parentElement, slot.line, nameOf(slot.line), onDelete);
+				}
 				return;
 			}
 			const f = slot.factor;
@@ -442,6 +477,7 @@ function appendParsedBlock(
 				className: 'dimensional-card-wrap',
 				attrs: { 'data-source-line': String(f.sourceLine) },
 			});
+			if (isOrigin(slot.line, false)) cardWrap.classList.add('is-copied');
 			if (f.label) {
 				child(cardWrap, 'div', { className: 'dimensional-label', text: f.label });
 			}
@@ -470,8 +506,15 @@ function appendParsedBlock(
 				});
 			}
 			if (onCopy) {
-				attachCopyButton(cardWrap, factorSnippet(f.raw, f.label), onCopy, onAdd ? 'Duplicate this card' : undefined);
+				attachCopyButton(
+					cardWrap,
+					factorSnippet(f.raw, f.label),
+					{ line: slot.line, result: false },
+					onCopy,
+					onAdd ? 'Copy this card' : undefined
+				);
 			}
+			if (onDelete) attachDeleteButton(cardWrap, slot.line, nameOf(slot.line), onDelete);
 			if (onSave) {
 				const saved = Boolean(
 					isSaved && isSaved(f.raw, f.label)
@@ -480,7 +523,8 @@ function appendParsedBlock(
 			}
 		});
 
-		if (onAdd) renderAddButton(row, (slots[slots.length - 1]?.line ?? 0) + 1, onAdd);
+		const lastLine = slots[slots.length - 1]?.line ?? 0;
+		if (onAdd) renderAddButton(row, lastLine + 1, onAdd, '+', placing !== undefined);
 
 		// No result unless at least one card parsed — an "=" after a row
 		// of nothing but errors would be claiming an answer we don't have.
@@ -488,6 +532,7 @@ function appendParsedBlock(
 			child(row, 'div', { className: 'dimensional-op', text: '=' });
 
 			const resultWrap = child(row, 'div', { className: 'dimensional-card-wrap' });
+			if (isOrigin(lastLine, true)) resultWrap.classList.add('is-copied');
 			if (resultLabel) {
 				child(resultWrap, 'div', { className: 'dimensional-label', text: resultLabel });
 			}
@@ -531,12 +576,13 @@ function appendParsedBlock(
 				renderResidualTerms(resultBot, negRes);
 			}
 
-			if (onCopyResult) {
+			if (onCopy) {
 				attachCopyButton(
 					resultWrap,
 					resultSnippet(value, residualUnits, resultLabel, sigFigs),
-					onCopyResult,
-					onAdd ? 'Start a new chain from this result' : undefined
+					{ line: lastLine, result: true },
+					onCopy,
+					onAdd ? 'Copy this result as a card' : undefined
 				);
 			}
 		}
@@ -633,9 +679,10 @@ export function renderDocument(
 	} else if (onNewRow) {
 		const btn = child(host, 'button', {
 			className: 'dimensional-new-row-btn',
-			text: '+ New row',
+			text: callbacks.placing ? 'Place in new row' : '+ New row',
 			attrs: { type: 'button', title: 'Start a separate calculation below' },
 		});
+		if (callbacks.placing) btn.classList.add('is-place');
 		btn.addEventListener('click', () => onNewRow());
 	}
 }

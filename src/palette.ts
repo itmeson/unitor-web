@@ -159,7 +159,7 @@ function renderList(
 		// The delete button stops propagation so it doesn't also insert.
 		const clickTarget = child(row, 'button', {
 			className: 'library-entry-body',
-			attrs: { type: 'button', title: 'Add this factor as a card' },
+			attrs: { type: 'button', title: 'Copy this factor, then choose where it goes' },
 		});
 		child(clickTarget, 'div', {
 			className: 'library-entry-label',

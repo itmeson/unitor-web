@@ -89,30 +89,53 @@ export interface Committed {
 	map: (line: number) => number;
 }
 
-/** Finish an edit. An emptied card is deleted, along with its label. */
+/** Finish an edit. An emptied card is deleted; see `deleteCard`. */
 export function commitDraft(draft: Draft): Committed {
 	if (draft.text.trim() !== '') {
 		return { source: withLine(draft, draft.text.trim()), map: (l) => l };
 	}
 	if (draft.ifEmpty !== undefined) return { source: draft.ifEmpty, map: (l) => l };
-	const lines = [...draft.base];
-	let start = draft.line;
-	let removed = 1;
-	if (draft.original !== null) {
-		// Left behind, the label would jump to the next card.
-		if ((lines[start - 1] ?? '').trim().startsWith('#')) {
-			lines.splice(--start, 1);
-			removed++;
-		}
-		// Two blanks meeting would split the chain.
-		if (lines[start - 1]?.trim() === '' && lines[start]?.trim() === '') {
-			lines.splice(--start, 1);
-			removed++;
-		}
+	if (draft.original === null) {
+		return {
+			source: draft.base.join('\n'),
+			map: (l) => (l <= draft.line ? l : l - 1),
+		};
 	}
+	return deleteCard(withLine(draft, draft.original), draft.line);
+}
+
+/**
+ * Remove a card with its label, or the whole row if it was the only one.
+ * A leftover result label would otherwise linger as a row of no cards.
+ */
+export function deleteCard(source: string, line: number): Committed {
+	const lines = toLines(source);
+	const isBlank = (i: number): boolean => lines[i]?.trim() === '';
+	const isGap = (i: number): boolean => /^\s*(-{3,}\s*)?$/.test(lines[i] ?? 'x');
+	let start = line;
+	let end = line + 1;
+
+	const cards = cardLines(source);
+	const block = [...parseDocument(source)].reverse().find((b) => b.startLine <= line);
+	const blockEnd = block ? block.startLine + block.source.split('\n').length : end;
+	const alone =
+		block !== undefined &&
+		cards.filter((l) => l >= block.startLine && l < blockEnd).length === 1;
+	if (alone) {
+		start = block.startLine;
+		end = blockEnd;
+		// Take the separator after it, or the one before if it was last.
+		while (end < lines.length && isGap(end)) end++;
+		if (end === lines.length) while (start > 0 && isGap(start - 1)) start--;
+	} else {
+		if ((lines[start - 1] ?? '').trim().startsWith('#')) start--;
+		// Two blanks meeting would split the chain.
+		if (isBlank(start - 1) && isBlank(end)) start--;
+	}
+	lines.splice(start, end - start);
 	return {
 		source: lines.join('\n'),
-		map: (l) => (l <= draft.line ? Math.min(l, start) : l - removed),
+		map: (l) => (l < start ? l : Math.max(start, l - (end - start))),
 	};
 }
 

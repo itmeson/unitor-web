@@ -34,11 +34,11 @@
  * updates the URL and tentatively schedules a recents write.
  */
 
-import { renderDocument, RenderCallbacks } from './render';
+import { renderDocument, RenderCallbacks, CopyOrigin } from './render';
 import { tidyDocument } from './parser';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
-import { appendIndex, insertLines, startChain } from './card-ops';
+import { deleteCard, insertLines, startChain } from './card-ops';
 import { CardEditor, createCardEditor } from './card-editor';
 import {
 	LibraryData,
@@ -326,6 +326,8 @@ function boot(): void {
 
 	const textToggle = $('text-toggle') as HTMLButtonElement;
 	const undoButton = $('undo') as HTMLButtonElement;
+	const cardsTitle = $('cards-title');
+	const placeCancel = $('place-cancel') as HTMLButtonElement;
 
 	const initial = loadInitialState();
 	// In-memory mirror of the library. All mutations produce a new value
@@ -383,14 +385,77 @@ function boot(): void {
 	 * own line. Shared by card copy-buttons and by palette clicks so both
 	 * paths produce identical results.
 	 */
-	function insertSnippet(snippet: string): void {
+	// A copied card waiting for the user to choose where it goes. Without
+	// the textarea's cursor on screen there is no "here" to paste at, so
+	// the destination is always picked explicitly. Any other change to
+	// the document puts it down.
+	let carried: { snippet: string; from?: CopyOrigin | undefined } | null = null;
+
+	function copyCard(snippet: string, from?: CopyOrigin): void {
 		if (workspace.classList.contains('text-open')) {
 			insertAtCursor(snippet);
 			return;
 		}
-		editor.commit();
-		const source = textarea.value;
-		replaceDocument(insertLines(source, appendIndex(source, editor.lastLine()), snippet));
+		const map = editor.commit();
+		const origin = from && { ...from, line: map(from.line) };
+		// Pressing the same copy button again puts it back down.
+		const same =
+			origin !== undefined &&
+			carried?.from?.line === origin.line &&
+			carried.from.result === origin.result;
+		if (same) {
+			stopPlacing();
+			return;
+		}
+		carried = { snippet, from: origin };
+		// An empty calculator has only one place to put it.
+		if (textarea.value.trim() === '') {
+			placeInNewRow();
+			return;
+		}
+		// The copy buttons don't take focus from the mouse, so having it
+		// means the keyboard was used. Only then move on to a destination:
+		// after a click, a focus ring would look like a recommendation.
+		const byKeyboard = document.activeElement?.matches(
+			'.dimensional-copy-btn, .library-entry button'
+		);
+		render(textarea.value);
+		if (byKeyboard) preview.querySelector<HTMLElement>('.is-place')?.focus();
+	}
+
+	function placeInRow(line: number): void {
+		if (!carried) return;
+		const { snippet } = carried;
+		replaceDocument(insertLines(textarea.value, line, snippet));
+		editor.focusCard(line + snippet.split('\n').length - 1);
+	}
+
+	function placeInNewRow(): void {
+		if (!carried) return;
+		replaceDocument(startChain(textarea.value, carried.snippet));
+		editor.focusCard(textarea.value.split('\n').length - 1);
+	}
+
+	function stopPlacing(): void {
+		const from = carried?.from;
+		carried = null;
+		render(textarea.value);
+		if (from && !from.result) editor.focusCard(from.line);
+	}
+
+	/** Say what is being placed, in the header so the cards don't shift. */
+	function updatePlacing(): void {
+		const text = carried?.snippet.split('\n').pop();
+		cardsTitle.textContent = text === undefined ? 'Cards' : `Choose where to put ${text}`;
+		cardsTitle.classList.toggle('is-placing', text !== undefined);
+		placeCancel.hidden = text === undefined;
+	}
+
+	function handleDelete(sourceLine: number): void {
+		const line = editor.commit()(sourceLine);
+		const done = deleteCard(textarea.value, line);
+		replaceDocument(done.source);
+		editor.focusCard(done.map(line));
 	}
 
 	function insertAtCursor(snippet: string): void {
@@ -424,13 +489,11 @@ function boot(): void {
 		const callbacks: RenderCallbacks = {
 			onFlip: handleFlip,
 			onFix: handleFix,
-			onCopy: insertSnippet,
-			onCopyResult: (snippet) => {
-				editor.commit();
-				replaceDocument(startChain(textarea.value, snippet));
-			},
-			onAdd: (line) => editor.add(line),
-			onNewRow: () => editor.addRow(),
+			onCopy: copyCard,
+			onDelete: handleDelete,
+			onAdd: carried ? placeInRow : editor.add,
+			onNewRow: carried ? placeInNewRow : editor.addRow,
+			...(carried ? { placing: carried.from ? { from: carried.from } : {} } : {}),
 			onSave: handleSave,
 			isSaved: (rawLine, label) =>
 				label !== undefined && hasEntry(library, label, rawLine),
@@ -438,6 +501,7 @@ function boot(): void {
 		};
 		renderDocument(editor.previewSource() ?? source, preview, callbacks);
 		editor.place();
+		updatePlacing();
 		renderGutter();
 	}
 
@@ -526,6 +590,7 @@ function boot(): void {
 	let undoStack: { before: string; after: string }[] = [];
 
 	function setDocument(next: string): void {
+		carried = null;
 		if (next !== textarea.value) {
 			textarea.value = next;
 			hasEdited = true;
@@ -566,6 +631,13 @@ function boot(): void {
 		notify: showPasteNotice,
 	});
 
+	placeCancel.addEventListener('click', stopPlacing);
+	document.addEventListener('keydown', (ev) => {
+		if (ev.key !== 'Escape' || !carried) return;
+		ev.preventDefault();
+		stopPlacing();
+	});
+
 	undoButton.addEventListener('click', undo);
 	document.addEventListener('keydown', (ev) => {
 		if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.key.toLowerCase() !== 'z') return;
@@ -577,6 +649,7 @@ function boot(): void {
 
 	textToggle.addEventListener('click', () => {
 		const open = workspace.classList.toggle('text-open');
+		if (carried) stopPlacing();
 		textToggle.setAttribute('aria-expanded', String(open));
 		textToggle.textContent = open ? 'Hide text' : 'Edit as text';
 		if (open) textarea.focus();
@@ -624,7 +697,7 @@ function boot(): void {
 	// as card copy-buttons); add/delete/import/export mutate the library
 	// and re-render.
 	const paletteCallbacks: PaletteCallbacks = {
-		onInsert: insertSnippet,
+		onInsert: (snippet) => copyCard(snippet),
 		onDelete: (index) => {
 			library = removeEntry(library, index);
 			afterLibraryChange();

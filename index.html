@@ -213,6 +213,23 @@
 		}
 		.cards-header span {
 			flex: 1;
+			min-width: 0;
+		}
+		/* Make room for the prompt on phones, so the header keeps its
+		   height and the cards stay where the user is about to tap. */
+		#place-cancel[hidden],
+		#cards-title.is-placing ~ #undo,
+		#cards-title.is-placing ~ #text-toggle {
+			display: none;
+		}
+		#cards-title.is-placing {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: var(--unitor-text-normal);
+			text-transform: none;
+			letter-spacing: normal;
+			font-size: 0.95rem;
 		}
 		.cards-header .app-button:disabled {
 			opacity: 0.45;
@@ -495,7 +512,8 @@
 
 		<section class="pane" aria-label="Cards">
 			<div class="pane-header cards-header">
-				<span>Cards</span>
+				<span id="cards-title" role="status">Cards</span>
+				<button id="place-cancel" class="app-button" type="button" title="Stop placing the copied card (Esc)" hidden>Cancel</button>
 				<button id="undo" class="app-button" type="button" title="Undo the last card change (Ctrl+Z)" disabled>Undo</button>
 				<button id="text-toggle" class="app-button" type="button" aria-controls="source-pane" aria-expanded="false" title="Show the cards as lines of text">Edit as text</button>
 			</div>

@@ -45,7 +45,8 @@ answer filled in. The `#` lines label the first and last cards.
 - **Move:** Tab goes from top to bottom to the next card, and starts a
   new card after the last one in the document. The up and down arrows
   switch halves.
-- **Delete:** clear a card and press Enter. Its label goes with it.
+- **Delete:** the ✕ on the card's corner. Clearing a card and pressing
+  Enter does the same.
 - **Undo:** the Undo button, or Ctrl+Z when you aren't typing.
 - **Paste:** several lines pasted onto a card become several cards.
 - **Edit as text** shows the document as plain text beside the cards,
@@ -130,15 +131,19 @@ the card for you — `5km` → `5 km`, `1 hr /60 min` → `1 hr / 60 min`,
   in plain language rather than reported as "could not parse quantity",
   and carry a stable code, a column, and — where the intent is
   guessable — a corrected card applied by an **Apply fix** button.
-- **Copy buttons (⧉).** On a factor card, adds a duplicate. On a result
-  card, starts a new row from the result, using the rounded value and
-  residual units. While **Edit as text** is open, a factor card's copy
-  goes in at the text cursor instead.
+- **Copy, then place (⧉).** Copying a card doesn't change anything until
+  you choose where it goes: each row's **+** becomes **Place here** and
+  **+ New row** becomes **Place in new row**. Esc or Cancel stops. Result
+  cards copy as the rounded value and residual units, so an answer can be
+  carried into another row. While **Edit as text** is open, the copy goes
+  in at the text cursor instead.
+- **Delete button (✕).** Removes a card and its label, or the whole row
+  if it was the only card. Undo brings it back.
 - **Star buttons (☆/★).** Toggle a factor into/out of the library
   palette. Unlabeled cards prompt for a label first.
 - **Library palette.** A side panel (toggled from the header) listing
-  saved conversion factors. Click a row to add it as a card, or, while
-  **Edit as text** is open, to insert it at the text cursor.
+  saved conversion factors. Click a row to copy it, then choose where it
+  goes, as with ⧉.
   Import/export as JSON files, so teachers can distribute curated factor
   sets and students can build their own over time.
 - **Shareable URLs.** Source and library are deflate-compressed and

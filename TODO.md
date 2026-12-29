@@ -191,6 +191,14 @@
 - **Tutorial rewrite.** `starter_work.html` now teaches on-card editing
   and no longer says spaces are required.
 
+- **Copy-and-place, and delete buttons (Dec 2026).** ⧉ used to insert at
+  the textarea cursor, which means nothing with the text hidden. Copying
+  a card, a result or a library factor now asks where it goes. Factors
+  are mostly copied to build a *new* calculation, so putting the copy
+  beside the original was considered and rejected. ✕ deletes a card.
+  Moving is copy, place, delete; dragging waits for evidence that
+  students need it.
+
 ### In progress / next
 
 - **Nothing in flight.** The syntax revision and on-card editing have both

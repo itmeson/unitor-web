@@ -163,6 +163,9 @@ the URL encodes it, and every edit is a change to it.
   every keystroke; inputs inside it would lose focus each time.
 - `splitFields` / `joinFields` convert between a line and its top and
   bottom, using the parser's own rule for `/`.
+- A copied card is `carried` in `app.ts` until the user picks a
+  destination. With no text cursor on screen there is no obvious "here"
+  to paste at. Any other change to the document drops it.
 - Changes made on cards go through `replaceDocument` or `finishEdit` in
   `app.ts`, which record undo steps.
 

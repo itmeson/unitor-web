@@ -54,8 +54,8 @@ export interface CardEditor {
 	previewSource: () => string | null;
 	/** Re-seat the input after the cards were redrawn. */
 	place: () => void;
-	/** Line last edited, so inserts go to the chain in use. */
-	lastLine: () => number | undefined;
+	/** Move keyboard focus to a card, without opening it. */
+	focusCard: (line: number) => void;
 }
 
 export function createCardEditor(deps: CardEditorDeps): CardEditor {
@@ -63,7 +63,6 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	const ruler = document.createElement('canvas').getContext('2d');
 	let draft: Draft | null = null;
 	let before = '';
-	let last: number | undefined;
 
 	const wrapFor = (line: number): HTMLElement | null =>
 		preview.querySelector(`.dimensional-card-wrap[data-source-line="${line}"]`);
@@ -77,7 +76,6 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		if (!next) return;
 		draft = next;
 		before = source;
-		last = next.line;
 		const text = splitFields(next.text);
 		top.value = text.top;
 		bottom.value = text.bottom;
@@ -310,6 +308,6 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		commit: () => close(),
 		previewSource: () => (draft ? draftPreview(draft) : null),
 		place,
-		lastLine: () => last,
+		focusCard,
 	};
 }

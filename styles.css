@@ -853,3 +853,57 @@
 	font-size: 0.75em;
 	white-space: nowrap;
 }
+
+/* Delete: top-left, the one corner the other buttons leave free. */
+.dimensional-delete-btn {
+	position: absolute;
+	top: -0.6em;
+	left: -0.4em;
+	width: 1.4em;
+	height: 1.4em;
+	padding: 0;
+	margin: 0;
+	border: 1px solid var(--unitor-background-modifier-border);
+	border-radius: 50%;
+	background: var(--unitor-background-secondary);
+	color: var(--unitor-text-muted);
+	font-size: 0.9em;
+	line-height: 1;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	opacity: 0.35;
+	transform: scale(1);
+	transition: opacity 0.15s ease, transform 0.15s ease,
+		background 0.15s ease, color 0.15s ease;
+}
+
+.dimensional-card-wrap:hover .dimensional-delete-btn,
+.dimensional-delete-btn:focus-visible {
+	opacity: 1;
+	transform: scale(1.1);
+}
+
+.dimensional-delete-btn:hover {
+	opacity: 1;
+	transform: scale(1.2);
+	background: var(--unitor-interactive-hover);
+	color: var(--unitor-text-normal);
+}
+
+.dimensional-card-wrap.is-copied .dimensional-card {
+	outline: 2px dashed #4a7cbf;
+	outline-offset: -1px;
+}
+
+/* Destinations for a copied card: solid, so they read as "click me". */
+.is-place {
+	border: 1px solid #4a7cbf;
+	background: rgba(74, 124, 191, 0.15);
+	font-size: 0.95rem;
+}
+
+.is-place:hover {
+	background: rgba(74, 124, 191, 0.3);
+}
