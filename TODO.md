@@ -209,13 +209,18 @@
   labelled row survives losing its last card. Long labels wrap instead of
   being cut off. The star button uses a label that is still being typed.
 
+- **Rows between rows (Dec 2026).** "+ Row here" on the line between two
+  rows, also a destination for a copied card. A new row can be labelled
+  before it has a card. Clicking a label while a card is open now works;
+  the label box used to close as soon as it opened.
+
 ### In progress / next
 
 - **Nothing in flight.** The syntax revision, on-card editing and labels
   are done. The next move is classroom use: the harness can only prove
   that behaviour didn't regress, not that students find it easier.
 
-- **Card editing follow-ups.** Inserting a row between others, and reordering cards and rows.
+- **Card editing follow-ups.** Reordering cards and rows.
   The open card's own units lose their cancellation colours while it is
   being typed in. Not yet tried with a screen reader.
 

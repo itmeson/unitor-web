@@ -59,9 +59,13 @@ import {
 	draftPreview,
 	draftSource,
 	getLabel,
+	insertRow,
+	isWholeRow,
 	joinFields,
+	locateLabel,
 	newChainDraft,
 	newDraft,
+	newRowDraft,
 	openDraft,
 	setLabel,
 	splitFields,
@@ -1619,6 +1623,41 @@ test('labels: labelling anything in the corpus changes nothing else', () => {
 test('labels: a row label names the entry in Recent', () => {
 	const d = encodeState('## Trip\n# x\n5 km', emptyLibrary());
 	assertEq(labelForUrl(`/?d=${d}`), 'Trip');
+});
+
+test('rows: a row can go above any other, and leaves no trace if abandoned', () => {
+	for (const { source } of CORPUS) {
+		const rows = (s: string) => describeDocument(s).filter((l) => !/^block/.test(l)).map((l) => l.replace(/L\d+/, 'L'));
+		for (const { startLine } of parseDocument(source)) {
+			const draft = newRowDraft(source, startLine);
+			assertEq(isWholeRow(draft), true, source);
+			assertEq(commitDraft(draft).source, source);
+			// The row beneath keeps its place in line numbers, too.
+			const shown = draftPreview(draft).split('\n').length - source.split('\n').length;
+			assertEq(commitDraft(draft).map(startLine + shown), startLine, source);
+			const done = commitDraft({ ...draft, text: '7 zz' }).source;
+			assertEq(parseDocument(done).length, parseDocument(source).length + 1, source);
+			const at = rows(done).findIndex((l) => l.includes('7 zz'));
+			const left = rows(done);
+			left.splice(at, 2);
+			assertEq(left, rows(source), source);
+		}
+	}
+});
+
+test('rows: a copied card can become a row between two others', () => {
+	assertEq(insertRow('1 a\n---\n2 b', 2, '# x\n3 c'), {
+		source: '1 a\n---\n# x\n3 c\n---\n2 b',
+		line: 3,
+	});
+});
+
+test('labels: found again from any line of the row', () => {
+	const doc = '1 a\n---\n## T\n2 b\n3 c';
+	assertEq(locateLabel(doc, { kind: 'row', line: 4 }), { kind: 'row', line: 3 });
+	assertEq(locateLabel(doc, { kind: 'result', line: 2 }), { kind: 'result', line: 4 });
+	assertEq(locateLabel('## T', { kind: 'row', line: 0 }), { kind: 'row', line: 0 });
+	assertEq(locateLabel('', { kind: 'row', line: 0 }), null);
 });
 
 // ---------- runner ----------

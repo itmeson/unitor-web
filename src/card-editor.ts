@@ -21,11 +21,17 @@ import {
 	commitDraft,
 	draftPreview,
 	draftSource,
+	firstRowDraft,
 	getLabel,
+	isWholeRow,
 	joinFields,
+	labelLine,
+	locateLabel,
 	newChainDraft,
 	newDraft,
+	newRowDraft,
 	openDraft,
+	rowLabelPreview,
 	setLabel,
 	splitFields,
 } from './card-ops';
@@ -55,8 +61,8 @@ export interface CardEditorDeps {
 export interface CardEditor {
 	open: (line: number, where?: Where) => void;
 	add: (line: number) => void;
-	/** Open a new card in a new row below the others. */
-	addRow: () => void;
+	/** Open a new card in a new row, above the row at `before` or last. */
+	addRow: (before?: number) => void;
 	openLabel: (target: LabelTarget) => void;
 	/** End any edit in progress; translates a drawn line number. */
 	commit: () => Committed['map'];
@@ -68,13 +74,16 @@ export interface CardEditor {
 	focusCard: (line: number) => void;
 }
 
+/** `row` is set when the label is all there is of a row not yet added. */
+type OpenLabel = LabelTarget & { row?: Draft };
+
 export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	const { preview, stage, fields, top, bottom, labelInput } = deps;
 	const ruler = document.createElement('canvas').getContext('2d');
 	let draft: Draft | null = null;
 	let before = '';
 	/** The open label. Never set at the same time as `draft`. */
-	let label: LabelTarget | null = null;
+	let label: OpenLabel | null = null;
 
 	const wrapFor = (line: number): HTMLElement | null =>
 		preview.querySelector(`.dimensional-card-wrap[data-source-line="${line}"]`);
@@ -134,43 +143,87 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	}
 
 	function add(line: number): void {
+		// "Add a card" under a new row whose label was left empty.
+		if (label?.row && labelInput.value.trim() === '' && line === label.line + 1) {
+			toFirstCard(label.row);
+			return;
+		}
 		const target = close()(line);
 		const source = deps.getSource();
 		begin(newDraft(source, target), source);
 	}
 
-	function addRow(): void {
-		close();
+	function addRow(before?: number): void {
+		const map = close();
 		const source = deps.getSource();
-		begin(newChainDraft(source), source);
+		begin(
+			before === undefined ? newChainDraft(source) : newRowDraft(source, map(before)),
+			source
+		);
 	}
 
 	const labelFor = ({ kind, line }: LabelTarget): HTMLElement | null =>
 		preview.querySelector(`[data-label="${kind}"][data-label-line="${line}"]`);
 
 	function openLabel(target: LabelTarget): void {
+		// A row that so far is only an empty open card isn't in the document,
+		// and closing the card would discard it. Label it as it stands.
+		const blank = draft && isWholeRow(draft) ? draft : null;
+		if (target.kind === 'row' && blank?.original === null && target.line === blank.line) {
+			draft = null;
+			fields.hidden = true;
+			beginLabel({ ...target, row: blank });
+			return;
+		}
 		const line = close()(target.line);
 		const source = deps.getSource();
-		label = { ...target, line };
-		labelInput.value = getLabel(source, label);
-		labelInput.placeholder = target.kind === 'row' ? 'Label for this row' : 'Label';
-		labelInput.setAttribute('aria-label', labelFor(label)?.getAttribute('aria-label') ?? 'Label');
-		labelInput.classList.toggle('is-row', target.kind === 'row');
+		if (target.kind === 'row' && source.trim() === '') {
+			beginLabel({ kind: 'row', line: 0, row: firstRowDraft(source) });
+			return;
+		}
+		// Clearing a row's only card and then leaving it deletes the row.
+		if (blank && target.line === blank.line) return;
+		const found = locateLabel(source, { ...target, line });
+		if (found) beginLabel(found);
+	}
+
+	function beginLabel(next: OpenLabel): void {
+		label = next;
+		const source = deps.getSource();
+		labelInput.value = next.row ? '' : getLabel(source, next);
+		labelInput.placeholder = next.kind === 'row' ? 'Label for this row' : 'Label';
+		labelInput.classList.toggle('is-row', next.kind === 'row');
 		labelInput.hidden = false;
 		deps.update(source);
+		const slot = labelFor(next);
+		const name = next.row ? 'Add a label to this row' : slot?.getAttribute('aria-label');
+		labelInput.setAttribute('aria-label', name ?? 'Label');
 		focusField(labelInput);
-		labelFor(label)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		slot?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	/** `text` is the finished label, or null to leave it as it was. */
 	function closeLabel(text: string | null): Committed['map'] {
 		if (!label) return (l) => l;
 		const source = deps.getSource();
-		const done = text === null ? null : setLabel(source, label, text);
+		const { row } = label;
+		const wanted = text?.trim() ?? '';
+		const done = row
+			? commitDraft({ ...row, text: wanted && labelLine(wanted, 'row') })
+			: text === null
+				? null
+				: setLabel(source, label, text);
 		label = null;
 		labelInput.hidden = true;
 		deps.finish(source, done?.source ?? source);
 		return done?.map ?? ((l) => l);
+	}
+
+	/** Leave an unfinished row label for the row's first card. */
+	function toFirstCard(row: Draft): void {
+		label = null;
+		labelInput.hidden = true;
+		begin({ ...row, text: '' }, deps.getSource());
 	}
 
 	function float(node: HTMLElement, over: HTMLElement): void {
@@ -267,7 +320,9 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 
 	fields.addEventListener('input', onInput);
 	fields.addEventListener('focusout', (ev) => {
-		if (!fields.contains(ev.relatedTarget as Node | null)) close();
+		// Going from a card to a label, this comes after the label opened,
+		// and must not close it.
+		if (draft && !fields.contains(ev.relatedTarget as Node | null)) close();
 	});
 	// Pressing the bar or the padding shouldn't end the edit.
 	fields.addEventListener('mousedown', (ev) => {
@@ -336,10 +391,17 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	labelInput.addEventListener('keydown', (ev) => {
 		if (!label || ev.isComposing) return;
 		if (ev.key !== 'Enter' && ev.key !== 'Escape' && ev.key !== 'Tab') return;
-		const { kind, line } = label;
+		const { kind, line, row } = label;
+		if (row && ev.key !== 'Escape' && labelInput.value.trim() === '') {
+			ev.preventDefault();
+			toFirstCard(row);
+			return;
+		}
 		const at = closeLabel(ev.key === 'Escape' ? null : labelInput.value)(line);
 		const slot = labelFor({ kind, line: at });
-		if (slot) slot.focus();
+		// A row with only a label is waiting for its first card.
+		if (ev.key === 'Enter' && slot?.nextElementSibling?.matches('.is-empty-row')) add(at + 1);
+		else if (slot) slot.focus();
 		else focusCard(at);
 		// Tab carries on from the label to whatever comes after it.
 		if (ev.key !== 'Tab') ev.preventDefault();
@@ -380,7 +442,8 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		addRow,
 		openLabel,
 		commit: () => close(),
-		previewSource: () => (draft ? draftPreview(draft) : null),
+		previewSource: () =>
+			draft ? draftPreview(draft) : label?.row ? rowLabelPreview(label.row) : null,
 		place,
 		focusCard,
 	};

@@ -181,6 +181,9 @@ the URL encodes it, and every edit is a change to it.
   label, and `setLabel` in `card-ops.ts` does the text change. Always
   write labels with `labelLine`: a label of `#1` with no space would
   become `##1`, a row label.
+- A new row isn't in the document until it has a card or a label. While
+  its label is typed first, the row is a `Draft` held in the label's `row`
+  field, the same draft its first card would have used.
 - A copied card is `carried` in `app.ts` until the user picks a
   destination. With no text cursor on screen there is no obvious "here"
   to paste at. Any other change to the document drops it.

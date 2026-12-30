@@ -37,7 +37,8 @@ the whole row.
 ## Editing cards
 
 - **Add:** **+ Add a card** in an empty calculator, **+** at the end of a
-  row, or **+ New row** for a separate calculation with its own result.
+  row, **+ New row** for a separate calculation with its own result, or
+  **+ Row here** on the line between two rows.
 - **Edit:** click the top or bottom of a card and type. Everything
   updates as you go. Enter or clicking away saves; Esc puts the card
   back as it was.
@@ -48,7 +49,8 @@ the whole row.
 - **Label:** click **+ label** above a card or a result, or **+ row
   label** above a whole row. With a mouse these appear when you point at
   the row; on a touch screen they are always there. Click a label to
-  change it, and clear it to remove it.
+  change it, and clear it to remove it. A new row can be labelled before
+  it has any cards; Enter then goes on to its first card.
 - **Move:** Tab goes from top to bottom to the next card, and starts a
   new card after the last one in the document. The up and down arrows
   switch halves.

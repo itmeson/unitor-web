@@ -59,6 +59,38 @@ export function newChainDraft(source: string): Draft {
 	return { base, line: base.length, text: '', original: null, ifEmpty: source };
 }
 
+/**
+ * A new card that begins a row of its own, above the row containing
+ * `before`. The separator goes in with it, so the row below is untouched.
+ */
+export function newRowDraft(source: string, before: number): Draft {
+	const block = parseDocument(source).find((b) => b.startLine >= before);
+	if (!block) return newChainDraft(source);
+	const base = toLines(source);
+	base.splice(block.startLine, 0, '---');
+	return { base, line: block.startLine, text: '', original: null, ifEmpty: source };
+}
+
+/** The first row of an empty document, before it has anything in it. */
+export function firstRowDraft(source: string): Draft {
+	return { ...newDraft('', 0), ifEmpty: source };
+}
+
+/**
+ * Whether an empty open card is all there is to its row, so that closing
+ * it discards the row.
+ */
+export function isWholeRow(draft: Draft): boolean {
+	if (draft.text.trim() !== '') return false;
+	const source = draftPreview(draft);
+	const block = blockAt(source, draft.line);
+	return (
+		block !== undefined &&
+		block.rowLabel === undefined &&
+		cardLines(source).filter((l) => l >= block.startLine && l < endOf(block)).length === 1
+	);
+}
+
 function withLine(draft: Draft, text: string): string {
 	const lines = [...draft.base];
 	lines.splice(draft.line, 0, text);
@@ -83,6 +115,11 @@ export function draftPreview(draft: Draft): string {
 	return withLine(draft, hasCard ? draft.text : PLACEHOLDER);
 }
 
+/** The document to draw while a row that has nothing else is labelled. */
+export function rowLabelPreview(row: Draft): string {
+	return withLine(row, labelLine(PLACEHOLDER, 'row'));
+}
+
 export interface Committed {
 	source: string;
 	/** Translate a line number from the `draftPreview` document. */
@@ -94,7 +131,12 @@ export function commitDraft(draft: Draft): Committed {
 	if (draft.text.trim() !== '') {
 		return { source: withLine(draft, draft.text.trim()), map: (l) => l };
 	}
-	if (draft.ifEmpty !== undefined) return { source: draft.ifEmpty, map: (l) => l };
+	const { ifEmpty, line } = draft;
+	if (ifEmpty !== undefined) {
+		// Lines below lose the card and any separator that came with it.
+		const extra = draft.base.length + 1 - toLines(ifEmpty).length;
+		return { source: ifEmpty, map: (l) => (l <= line ? l : Math.max(line, l - extra)) };
+	}
 	if (draft.original === null) {
 		return {
 			source: draft.base.join('\n'),
@@ -193,6 +235,19 @@ export function getLabel(source: string, { kind, line }: LabelTarget): string {
 	return label ?? '';
 }
 
+/**
+ * Where the renderer draws a label, given any line of its row: a row's at
+ * its first card, or its own line if it has none; a result's at the last.
+ */
+export function locateLabel(source: string, target: LabelTarget): LabelTarget | null {
+	if (target.kind === 'factor') return target;
+	const block = blockAt(source, target.line);
+	if (!block) return null;
+	const cards = cardLines(source).filter((l) => l >= block.startLine && l < endOf(block));
+	const line = target.kind === 'row' ? (cards[0] ?? block.rowLabelLine) : cards[cards.length - 1];
+	return line === undefined ? null : { ...target, line };
+}
+
 /** Set, change or (with empty text) remove a label. */
 export function setLabel(source: string, target: LabelTarget, text: string): Committed {
 	const { kind, line } = target;
@@ -272,6 +327,19 @@ export function insertLines(source: string, index: number, snippet: string): str
 export function startChain(source: string, snippet: string): string {
 	const body = trimEnd(source);
 	return body === '' ? snippet : `${body}\n---\n${snippet}`;
+}
+
+/** Add a snippet as a new row above the one containing `before`. */
+export function insertRow(
+	source: string,
+	before: number,
+	snippet: string
+): { source: string; line: number } {
+	const draft = newRowDraft(source, before);
+	return {
+		source: withLine(draft, snippet),
+		line: draft.line + snippet.split('\n').length - 1,
+	};
 }
 
 /** A card's line as the two places a student types into. */

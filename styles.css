@@ -968,10 +968,61 @@ button.dimensional-row-label:focus-visible {
 }
 
 button.dimensional-row-label.is-empty {
-	margin-bottom: 0.1rem;
+	/* Clear of the ✕ on the first card. */
+	margin-bottom: 0.55rem;
 	font-size: 0.75em;
 	font-weight: 400;
 	color: var(--unitor-text-muted);
+}
+
+/* Keep the line between rows, with a way to add a row on it. */
+.dimensional-gap {
+	position: relative;
+	padding: 0.35rem 0;
+}
+
+.dimensional-insert-row-btn {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	padding: 0.2rem 0.7rem;
+	border: 1px dashed var(--unitor-text-muted);
+	border-radius: 999px;
+	background: var(--unitor-background-primary);
+	color: var(--unitor-text-muted);
+	font-family: var(--unitor-font-text);
+	font-size: 0.8rem;
+	line-height: 1.2;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.dimensional-insert-row-btn:hover,
+.dimensional-insert-row-btn:focus-visible {
+	color: var(--unitor-text-normal);
+	background: var(--unitor-interactive-hover);
+}
+
+.dimensional-insert-row-btn:focus-visible {
+	outline: 2px solid #4a7cbf;
+	outline-offset: 2px;
+}
+
+@media (hover: none) {
+	.dimensional-gap {
+		padding: 0.7rem 0;
+	}
+
+	.dimensional-insert-row-btn {
+		padding: 0.5rem 1rem;
+	}
+}
+
+/* Opaque, unlike the other destinations: it sits on the line. */
+.dimensional-insert-row-btn.is-place {
+	border: 1px solid #4a7cbf;
+	color: var(--unitor-text-normal);
 }
 
 @media (hover: hover) {
@@ -980,7 +1031,8 @@ button.dimensional-row-label.is-empty {
 	}
 
 	.dimensional-block:hover button.is-empty[data-label],
-	.dimensional-block:focus-within button.is-empty[data-label] {
+	.dimensional-block:focus-within button.is-empty[data-label],
+	.dimensional-block:has(.is-editing) button.is-empty[data-label] {
 		opacity: 1;
 	}
 }

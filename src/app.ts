@@ -38,7 +38,7 @@ import { renderDocument, RenderCallbacks, CopyOrigin } from './render';
 import { tidyDocument } from './parser';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
-import { deleteCard, getLabel, insertLines, startChain } from './card-ops';
+import { deleteCard, getLabel, insertLines, insertRow, startChain } from './card-ops';
 import { CardEditor, createCardEditor } from './card-editor';
 import {
 	LibraryData,
@@ -430,8 +430,14 @@ function boot(): void {
 		editor.focusCard(line + snippet.split('\n').length - 1);
 	}
 
-	function placeInNewRow(): void {
+	function placeInNewRow(before?: number): void {
 		if (!carried) return;
+		if (before !== undefined) {
+			const done = insertRow(textarea.value, before, carried.snippet);
+			replaceDocument(done.source);
+			editor.focusCard(done.line);
+			return;
+		}
 		replaceDocument(startChain(textarea.value, carried.snippet));
 		editor.focusCard(textarea.value.split('\n').length - 1);
 	}

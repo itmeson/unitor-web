@@ -97,8 +97,11 @@ export interface RenderCallbacks {
 	 * text may not be on screen.
 	 */
 	onAdd?: (sourceLine: number) => void;
-	/** Adds a "New row" button below the chains. */
-	onNewRow?: () => void;
+	/**
+	 * Adds a "New row" button below the rows and one between each pair,
+	 * which passes the first line of the row beneath it.
+	 */
+	onNewRow?: (before?: number) => void;
 	onSave?: OnSaveCallback;
 	isSaved?: IsSavedPredicate;
 	/** Significant figures for result-card values. Defaults to 3. */
@@ -450,6 +453,26 @@ function renderAddButton(
 	btn.addEventListener('click', () => onAdd(line));
 }
 
+/** `before` is set for a button between two rows. */
+function renderNewRowButton(
+	parent: HTMLElement,
+	onNewRow: (before?: number) => void,
+	placing: boolean,
+	before?: number
+): void {
+	const where = before === undefined ? 'below' : 'here';
+	const title = placing
+		? `Place the copied card in a new row ${where}`
+		: `Start a separate calculation ${where}`;
+	const btn = child(parent, 'button', {
+		className: before === undefined ? 'dimensional-new-row-btn' : 'dimensional-insert-row-btn',
+		text: placing ? 'Place in new row' : before === undefined ? '+ New row' : '+ Row here',
+		attrs: { type: 'button', title, 'aria-label': title },
+	});
+	if (placing) btn.classList.add('is-place');
+	btn.addEventListener('click', () => onNewRow(before));
+}
+
 /**
  * Append a single parsed block's DOM into `host` without clearing it.
  * Used by both `renderDimensionalBlock` (which clears first) and
@@ -494,7 +517,7 @@ function appendParsedBlock(
 	}
 	// A labelled row that has no cards yet still needs a way to add one.
 	if (slots.length === 0 && rowLabelLine !== undefined && onAdd) {
-		const row = child(container, 'div', { className: 'dimensional-row' });
+		const row = child(container, 'div', { className: 'dimensional-row is-empty-row' });
 		const text = placing ? '+' : '+ Add a card';
 		renderAddButton(row, rowLabelLine + 1, onAdd, text, placing !== undefined);
 	}
@@ -707,22 +730,26 @@ export function renderDocument(
 ): void {
 	host.textContent = '';
 	const blocks = parseDocument(source);
+	const placing = callbacks.placing !== undefined;
 	blocks.forEach((block, i) => {
 		if (i > 0) {
-			child(host, 'hr', { className: 'dimensional-block-separator' });
+			const gap = child(host, 'div', { className: 'dimensional-gap' });
+			child(gap, 'hr', { className: 'dimensional-block-separator' });
+			if (callbacks.onNewRow) {
+				renderNewRowButton(gap, callbacks.onNewRow, placing, block.startLine);
+			}
 		}
 		appendParsedBlock(block, host, callbacks);
 	});
-	const { onAdd, onNewRow } = callbacks;
-	if (onAdd && !host.querySelector('.dimensional-add-btn')) {
+	const { onAdd, onNewRow, onLabel } = callbacks;
+	if (onAdd && source.trim() === '') {
+		// Nothing yet, but a first row can still start with its label.
+		const block = child(host, 'div', { className: 'dimensional-block' });
+		if (onLabel) renderLabel(block, undefined, { kind: 'row', line: 0 }, 'the first row', onLabel);
+		renderAddButton(block, 0, onAdd, '+ Add a card');
+	} else if (onAdd && !host.querySelector('.dimensional-add-btn')) {
 		renderAddButton(host, source.trimEnd().split('\n').length, onAdd, '+ Add a card');
 	} else if (onNewRow) {
-		const btn = child(host, 'button', {
-			className: 'dimensional-new-row-btn',
-			text: callbacks.placing ? 'Place in new row' : '+ New row',
-			attrs: { type: 'button', title: 'Start a separate calculation below' },
-		});
-		if (callbacks.placing) btn.classList.add('is-place');
-		btn.addEventListener('click', () => onNewRow());
+		renderNewRowButton(host, onNewRow, placing);
 	}
 }

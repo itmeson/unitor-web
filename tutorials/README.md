@@ -118,8 +118,9 @@ the page instead, use the full address:
 
 Students build calculations on the cards, so say what to click:
 
-- **+ Add a card** (empty calculator), **+** (next card in the row), and
-  **+ New row** (separate calculation).
+- **+ Add a card** (empty calculator), **+** (next card in the row),
+  **+ New row** (separate calculation), and **+ Row here** (a new row
+  between two others).
 - Click the top or bottom of a card to change it. Enter saves.
 - **+ label** above a card or result, and **+ row label** above a row,
   add labels. They appear when the mouse is over the row, and always on a
