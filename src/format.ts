@@ -8,6 +8,7 @@
 //   (see Quantity.displayValue); this module is for the computed
 //   result value.
 
+import type { AnnotatedUnitTerm } from './compute';
 import type { UnitTerm } from './parser';
 
 const SUPERSCRIPT_DIGITS: Record<string, string> = {
@@ -179,4 +180,50 @@ export function prettyPrintExpression(text: string): string {
 	result = result.replace(/\*/g, '·');
 
 	return result;
+}
+
+/** A run of text in a unit expression: a unit, or what joins two units. */
+export interface UnitPiece {
+	text: string;
+	isUnit?: boolean;
+	/** Set when this piece cancels; pieces that share an ID cancel each other. */
+	pairId?: number;
+}
+
+/**
+ * One term, split where its cancellation changes. Uncancelled terms stay
+ * compact (`s²`). Otherwise there is one piece for each run of slots that
+ * share a pair ID, then one for whatever is left.
+ */
+function termPieces(term: AnnotatedUnitTerm): UnitPiece[] {
+	const piece = (exponent: number, pairId?: number): UnitPiece => ({
+		text: exponent === 1 ? term.symbol : term.symbol + superscript(exponent),
+		isUnit: true,
+		...(pairId === undefined ? {} : { pairId }),
+	});
+	const pieces: UnitPiece[] = [];
+	for (let i = 0; i < term.cancelledSlots; ) {
+		const pairId = term.cancelledPairIds[i] ?? 0;
+		let end = i + 1;
+		while (end < term.cancelledSlots && (term.cancelledPairIds[end] ?? 0) === pairId) end++;
+		pieces.push(piece(end - i, pairId));
+		i = end;
+	}
+	const live = Math.abs(term.exponent) - term.cancelledSlots;
+	if (live > 0) pieces.push(piece(live));
+	return pieces;
+}
+
+/**
+ * A unit expression as "a·b/c·d": positive exponents before the `/`,
+ * negative ones after it, shown as positive. The screen and the copy for
+ * Google Docs are both drawn from this.
+ */
+export function unitPieces(units: AnnotatedUnitTerm[]): UnitPiece[] {
+	const dotted = (terms: AnnotatedUnitTerm[]): UnitPiece[] =>
+		terms.flatMap(termPieces).flatMap((p, i) => (i > 0 ? [{ text: '·' }, p] : [p]));
+	const over = dotted(units.filter((u) => u.exponent > 0));
+	const under = dotted(units.filter((u) => u.exponent < 0));
+	if (under.length === 0) return over;
+	return [...(over.length > 0 ? over : [{ text: '1' }]), { text: '/' }, ...under];
 }

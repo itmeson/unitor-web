@@ -49,6 +49,7 @@ import {
 	DEFAULT_SIG_FIGS,
 } from './compress';
 import { CORPUS, CORPUS_GROUPS, CorpusEntry, describeDocument } from './corpus';
+import { documentAsHtml, documentAsText } from './docs-copy';
 import { normalizeSource, describeNormalization } from './normalize';
 import { DiagnosticCode } from './diagnostics';
 import {
@@ -1658,6 +1659,48 @@ test('labels: found again from any line of the row', () => {
 	assertEq(locateLabel(doc, { kind: 'result', line: 2 }), { kind: 'result', line: 4 });
 	assertEq(locateLabel('## T', { kind: 'row', line: 0 }), { kind: 'row', line: 0 });
 	assertEq(locateLabel('', { kind: 'row', line: 0 }), null);
+});
+
+// ---------- copying for Google Docs ----------
+
+test('docs: plain text reads as the calculation', () => {
+	assertEq(
+		documentAsText('## Trip\n# speed\n30 mile/hr\n1609 meters / 1 mile\n# answer\n---\n3*10^8 m/s'),
+		'Trip\n30 mile/hr × (1609 meters / 1 mile) = 48300 meters / hr\n\n3 × 10⁸ m/s = 3 × 10⁸ m / s'.replace('48300', '4.83 × 10⁴')
+	);
+	assertEq(documentAsText('5 kg m\n2 s'), '5 kg m × 2 s = ?');
+	assertEq(documentAsText('## Only a question'), 'Only a question');
+	assertEq(documentAsText('') + documentAsHtml(''), '');
+});
+
+test('docs: every card in the corpus is in the copy, and it is safe HTML', () => {
+	for (const { source } of CORPUS) {
+		const html = documentAsHtml(source);
+		const rows = parseDocument(source).filter((b) => b.factors.length > 0);
+		const equals = (html.match(/>=<\/span>/g) ?? []).length;
+		assertEq(equals, rows.length, source);
+		assertEq((html.match(/<table/g) ?? []).length >= rows.length, true, source);
+	}
+	const nasty = documentAsHtml('## <img src=x>\n# a & b\n5 <b>\n2 s');
+	assertEq(nasty.includes('<img'), false);
+	assertEq(nasty.includes('5 &lt;b&gt;'), true);
+	assertEq(nasty.includes('a &amp; b'), false, 'a broken card shows no label');
+});
+
+test('docs: no table is wider than the page, however long the row', () => {
+	const cards = Array.from({ length: 12 }, (_, i) => `6.022*10^23 molecules${'x'.repeat(i)} / 1 mol`);
+	for (let n = 1; n <= cards.length; n++) {
+		const html = documentAsHtml(cards.slice(0, n).join('\n'));
+		const widths = [...html.matchAll(/width:(\d+)px/g)].map((m) => Number(m[1]));
+		assertEq(widths.every((w) => w <= 640), true, `${n} cards: ${widths.join(', ')}`);
+		assertEq((html.match(/>×<\/span>/g) ?? []).length, n - 1, `${n} cards`);
+	}
+});
+
+test('docs: a partly canceled unit is split, as on screen', () => {
+	const html = documentAsHtml('6 m^2\n1 / 2 m');
+	assertEq((html.match(/line-through/g) ?? []).length, 2);
+	assertEq(documentAsText('6 m^2\n1 / 2 m'), '6 m·m × (1 / 2 m) = 3 m');
 });
 
 // ---------- runner ----------

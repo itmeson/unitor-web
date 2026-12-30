@@ -40,6 +40,9 @@ Start by reading, in order:
   is rebuilt on every keystroke. Its pure half is `src/card-ops.ts`. The
   source string is still the only document; a card edit replaces one
   line of it. Labels work the same way, with an input of their own.
+- `src/docs-copy.ts` writes the cards as HTML for pasting into Google
+  Docs. The markup is what Docs was seen to accept, by hand, in December
+  2026. Paste into a real Doc after changing it; the harness can't tell.
 - `src/normalize.ts` repairs pasted typography (U+2212, ×, superscripts,
   NBSP). Wired to `paste` events only (textarea and card inputs) — never to `input`,
   because the preview re-parses on every keystroke and `.2` is a prefix

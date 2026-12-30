@@ -202,7 +202,7 @@
 - **Term-start pass (Dec 2026).** Tutorial templates preview as working
   pages with every edit spot marked `EDIT`; `tutorials/README.md` covers
   making, checking and publishing one. The header collapses into the ⋮
-  menu below 940px (860 before the Print button), since it overlapped beside tutorial instructions.
+  menu below 1060px (860 before Print and Copy for Docs), since it overlapped beside tutorial instructions.
 
 - **Click-to-edit labels (Dec 2026).** Factors and results can be
   labelled in place, and a new `## label` line labels a whole row. A
@@ -218,6 +218,10 @@
   cover Save as PDF. Before this, printing lost everything past the first
   page, and fraction bars (drawn as backgrounds) didn't print at all.
   Checked in Chrome only.
+
+- **Copy for Docs (Dec 2026).** One editable table per row, chosen over
+  formatted text and a picture after pasting all three into Google Docs.
+  Copies plain text alongside. Not tried in Word or Safari.
 
 ### In progress / next
 
@@ -305,7 +309,6 @@
 - **Tutorial / walkthrough links.** The bare URL is a blank calculator;
   there is no built-in demo. An onboarding path would ship as a distinct
   URL whose state seeds a worked example, linked from the header.
-- Export: copy as text, paste into Google Docs
 - Fractional unit exponents
 - Minimum sig figs derived from inputs (the configurable sig-fig count
   is a ceiling; add a floor)
@@ -350,8 +353,8 @@ outputs:
 - **PDF** — done, by way of printing. See the print section at the end
   of `styles.css`.
 
-Start with the text / markdown option since it's cheapest and covers
-the common "paste into doc" flow.
+Copy for Docs (`src/docs-copy.ts`) covers the common "paste into doc"
+flow, with formatting and as plain text.
 
 ### Expression cards — status
 

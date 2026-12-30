@@ -24,6 +24,7 @@ import {
 	formatResultValue,
 	serializeResultAsFactorLine,
 	superscript,
+	unitPieces,
 } from './format';
 
 /** Size of the cancellation color palette defined in `styles.css`. */
@@ -241,102 +242,14 @@ function child<K extends keyof HTMLElementTagNameMap>(
 	return node;
 }
 
-/**
- * Render a compact piece of a unit term — symbol, optional exponent,
- * with optional strikethrough + color class for cancelled pieces.
- */
-function renderTermPiece(
-	parent: Element,
-	symbol: string,
-	exponent: number,
-	cancelledPairId: number | null
-): void {
-	const text = exponent === 1 ? symbol : symbol + superscript(exponent);
-	let className = 'dimensional-unit';
-	if (cancelledPairId !== null) {
-		const paletteIdx = cancelledPairId % CANCEL_PALETTE_SIZE;
-		className += ` dimensional-cancelled dimensional-cancelled-${paletteIdx}`;
-	}
-	child(parent, 'span', { className, text });
-}
-
-/**
- * Render a single unit term, handling full, none, or partial
- * cancellation. A term with all slots uncancelled renders compactly
- * (`s²`). With any cancellation, the term is expanded into one piece
- * per cancellation "run" (consecutive cancelled slots sharing a pair
- * ID collapse to a single piece like `s̶²`), followed by one live
- * piece for the residual exponent.
- */
-function renderUnitTerm(parent: Element, term: AnnotatedUnitTerm): void {
-	const absExp = Math.abs(term.exponent);
-	if (absExp === 0) return;
-
-	if (term.cancelledSlots === 0) {
-		renderTermPiece(parent, term.symbol, absExp, null);
-		return;
-	}
-
-	let first = true;
-	const writeSeparator = () => {
-		if (!first) child(parent, 'span', { text: '·' });
-		first = false;
-	};
-
-	// Chunk cancelled slots into runs of equal pair ID.
-	let i = 0;
-	while (i < term.cancelledSlots) {
-		const pairId = term.cancelledPairIds[i] ?? 0;
-		let j = i + 1;
-		while (
-			j < term.cancelledSlots &&
-			(term.cancelledPairIds[j] ?? 0) === pairId
-		) {
-			j++;
+/** Draw a unit expression, one span per piece so each can be struck out. */
+function renderUnitExpressionInline(parent: Element, units: AnnotatedUnitTerm[]): void {
+	for (const { text, isUnit, pairId } of unitPieces(units)) {
+		let className = isUnit ? 'dimensional-unit' : '';
+		if (pairId !== undefined) {
+			className += ` dimensional-cancelled dimensional-cancelled-${pairId % CANCEL_PALETTE_SIZE}`;
 		}
-		const runLen = j - i;
-		writeSeparator();
-		renderTermPiece(parent, term.symbol, runLen, pairId);
-		i = j;
-	}
-
-	const live = absExp - term.cancelledSlots;
-	if (live > 0) {
-		writeSeparator();
-		renderTermPiece(parent, term.symbol, live, null);
-	}
-}
-
-/**
- * Render an annotated unit expression inline as "a·b/c·d", with
- * positive-exponent terms on the left of the `/` and negative ones
- * on the right (displayed with positive exponents). Each term is its
- * own span so strikethroughs work per-term.
- */
-function renderUnitExpressionInline(
-	parent: Element,
-	units: AnnotatedUnitTerm[]
-): void {
-	const positives = units.filter((u) => u.exponent > 0);
-	const negatives = units.filter((u) => u.exponent < 0);
-
-	if (positives.length === 0 && negatives.length === 0) return;
-
-	if (positives.length > 0) {
-		positives.forEach((t, i) => {
-			if (i > 0) child(parent, 'span', { text: '·' });
-			renderUnitTerm(parent, t);
-		});
-	} else {
-		child(parent, 'span', { text: '1' });
-	}
-
-	if (negatives.length > 0) {
-		child(parent, 'span', { text: '/' });
-		negatives.forEach((t, i) => {
-			if (i > 0) child(parent, 'span', { text: '·' });
-			renderUnitTerm(parent, t);
-		});
+		child(parent, 'span', { className, text });
 	}
 }
 

@@ -129,7 +129,8 @@ Students build calculations on the cards, so say what to click:
   **Place here** or **Place in new row** to put the copy somewhere.
 - **Edit as text** shows the cards as lines of text. It's the quickest
   way to paste in a whole calculation or clear the calculator.
-- The other buttons (Syntax, Tidy, Recent, Show library, Copy share link, Print)
+- The other buttons (Syntax, Tidy, Recent, Show library, Copy share link, Copy for Docs,
+  Print)
   are behind a **⋮** menu when the calculator is narrow, as it is beside
   instructions on most laptops.
 

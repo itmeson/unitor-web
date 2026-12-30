@@ -129,6 +129,11 @@ the card for you — `km` → `1 km`, `pi m^2` → `(pi) m^2`, and a pasted
   spaces, `½` to `0.5` — and says what it changed. Paste
   `3 × 10⁸ m/s` out of a textbook and the card renders `3 × 10⁸` back.
   Runs on paste only, never while typing.
+- **Copy for Docs.** Copies every row, to paste into Google Docs as tables
+  with stacked fractions that can be edited there. Colors, strikethroughs
+  and labels come along; the outlines around cards don't. A row too long
+  for the page wraps. Pasted where formatting isn't allowed, it is one
+  line of text per row, without the card labels.
 - **Print.** Prints the cards, or saves them as a PDF from the browser's
   print window. Buttons are left out, a row is never split across pages,
   and there is a line for a name and date at the top. A labelled row with
@@ -226,6 +231,7 @@ src/
   render.ts      — DOM renderer (pure function of source string)
   parser.ts      — parseBlock, parseDocument, parseLine,
                    parseUnitExpression, flipLine
+  docs-copy.ts   — the cards as HTML tables and as text, for Google Docs
   compute.ts     — slot-based cancellation with pair IDs
   format.ts      — formatResultValue, superscript, prettyPrintExpression,
                    serializeResultAsFactorLine

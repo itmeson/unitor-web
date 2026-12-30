@@ -36,6 +36,7 @@
 
 import { renderDocument, RenderCallbacks, CopyOrigin } from './render';
 import { parseDocument, tidyDocument } from './parser';
+import { documentAsHtml, documentAsText } from './docs-copy';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
 import { deleteCard, getLabel, insertLines, insertRow, startChain } from './card-ops';
@@ -263,6 +264,52 @@ function copyViaExecCommand(text: string): boolean {
 	document.body.removeChild(ta);
 	previousActive?.focus?.();
 	return ok;
+}
+
+/**
+ * Copy formatted text. Setting it from a copy event comes first: that
+ * works in embedded calculators, where the clipboard API is often refused,
+ * and it doesn't rewrite the HTML. The selection is for Safari, which
+ * won't start a copy without one.
+ */
+async function copyFormatted(html: string, text: string): Promise<boolean> {
+	let done = false;
+	const fill = (ev: ClipboardEvent): void => {
+		if (!ev.clipboardData) return;
+		ev.preventDefault();
+		ev.clipboardData.setData('text/html', `<meta charset="utf-8">${html}`);
+		ev.clipboardData.setData('text/plain', text);
+		done = true;
+	};
+	const focused = document.activeElement as HTMLElement | null;
+	const holder = document.createElement('span');
+	holder.textContent = 'x';
+	holder.style.cssText = 'position:fixed;top:0;left:0;opacity:0;user-select:text';
+	document.body.appendChild(holder);
+	getSelection()?.selectAllChildren(holder);
+	document.addEventListener('copy', fill, { once: true });
+	try {
+		document.execCommand('copy');
+	} catch {
+		done = false;
+	}
+	document.removeEventListener('copy', fill);
+	getSelection()?.removeAllRanges();
+	holder.remove();
+	focused?.focus();
+	if (done) return true;
+	try {
+		const blob = (type: string, data: string): Blob => new Blob([data], { type });
+		await navigator.clipboard.write([
+			new ClipboardItem({
+				'text/html': blob('text/html', html),
+				'text/plain': blob('text/plain', text),
+			}),
+		]);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function copyShareLink(btn: HTMLButtonElement): Promise<void> {
@@ -1036,6 +1083,19 @@ function boot(): void {
 	textarea.addEventListener('click', markActiveLine);
 	textarea.addEventListener('keyup', markActiveLine);
 	textarea.addEventListener('focus', markActiveLine);
+
+	const docsButton = $('copy-docs') as HTMLButtonElement;
+	docsButton.addEventListener('click', () => {
+		editor.commit();
+		const html = documentAsHtml(textarea.value, sigFigs);
+		if (html === '') {
+			flashButton(docsButton, 'Nothing to copy');
+			return;
+		}
+		void copyFormatted(html, documentAsText(textarea.value, sigFigs)).then((ok) => {
+			flashButton(docsButton, ok ? 'Copied!' : 'Copy failed');
+		});
+	});
 
 	$('print').addEventListener('click', () => window.print());
 
