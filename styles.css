@@ -158,9 +158,21 @@
 	text-align: center;
 	margin-bottom: 0.15em;
 	max-width: 12em;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
+	line-height: 1.25;
+}
+
+.dimensional-row-label {
+	display: block;
+	max-width: 100%;
+	margin: 0 0 0.6rem;
+	font-family: var(--unitor-font-text);
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.3;
+	text-align: left;
+	color: var(--unitor-text-normal);
+	overflow-wrap: anywhere;
 }
 
 .dimensional-card-wrap {
@@ -755,7 +767,7 @@
 }
 
 /* These would crowd the fields. */
-.dimensional-card-wrap.is-editing > button,
+.dimensional-card-wrap.is-editing > button:not(.dimensional-label),
 .dimensional-card-wrap.is-editing .dimensional-error-label,
 .dimensional-error[hidden] {
 	display: none;
@@ -906,4 +918,110 @@
 
 .is-place:hover {
 	background: rgba(74, 124, 191, 0.3);
+}
+
+/* ------------------------------------------------------------------
+   Click-to-edit labels. The offer to add one keeps its space while
+   hidden, so the cards don't jump when the pointer crosses a row.
+   ------------------------------------------------------------------ */
+
+button.dimensional-label,
+button.dimensional-row-label {
+	padding: 0.1em 0.3em;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	font-family: var(--unitor-font-text);
+	cursor: text;
+}
+
+/* Clear of the ✕ and ☆ at the corners. */
+button.dimensional-label {
+	max-width: 14em;
+	/* Down, not in: padding at the sides would widen the row enough to
+	   wrap it in embedded calculators. */
+	padding: 0.75em 0.2em 0.1em;
+}
+
+button.dimensional-label:not(.is-empty) {
+	color: var(--unitor-text-normal);
+}
+
+/* Short enough to fit between the corner buttons. */
+button.dimensional-label.is-empty {
+	padding-top: 0.1em;
+}
+
+button.dimensional-row-label {
+	margin-left: -0.3em;
+}
+
+button.dimensional-label:hover,
+button.dimensional-row-label:hover {
+	background: var(--unitor-interactive-hover);
+}
+
+button.dimensional-label:focus-visible,
+button.dimensional-row-label:focus-visible {
+	outline: 2px solid #4a7cbf;
+	outline-offset: 1px;
+}
+
+button.dimensional-row-label.is-empty {
+	margin-bottom: 0.1rem;
+	font-size: 0.75em;
+	font-weight: 400;
+	color: var(--unitor-text-muted);
+}
+
+@media (hover: hover) {
+	button.is-empty[data-label] {
+		opacity: 0;
+	}
+
+	.dimensional-block:hover button.is-empty[data-label],
+	.dimensional-block:focus-within button.is-empty[data-label] {
+		opacity: 1;
+	}
+}
+
+button[data-label].is-editing {
+	box-sizing: border-box;
+	width: calc(var(--edit-width, 6rem) + 1.2rem);
+	min-width: 7rem;
+	max-width: 100%;
+	height: 1.9rem;
+	padding: 0;
+	font-size: 1rem;
+	visibility: hidden;
+}
+
+button.dimensional-label.is-editing {
+	max-width: 18rem;
+	margin-top: 0.5rem;
+}
+
+.label-input {
+	position: absolute;
+	box-sizing: border-box;
+	padding: 0 0.4rem;
+	border: 1px solid #4a7cbf;
+	border-radius: 4px;
+	outline: 0;
+	box-shadow: 0 0 0 2px rgba(74, 124, 191, 0.3);
+	background: var(--unitor-background-primary);
+	color: var(--unitor-text-normal);
+	font-family: var(--unitor-font-text);
+	/* Below 16px, iOS zooms the page when an input takes focus. */
+	font-size: 1rem;
+	text-align: center;
+}
+
+.label-input.is-row {
+	font-weight: 600;
+	text-align: left;
+}
+
+.label-input[hidden] {
+	display: none;
 }

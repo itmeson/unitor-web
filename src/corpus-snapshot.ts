@@ -179,6 +179,28 @@ export const CORPUS_SNAPSHOT: Record<string, string[]> = {
 		"  resultLabel: just a label",
 		"  = 1 (dimensionless)",
 	],
+	"doc-row-label": [
+		"block 0 @line 0 ##Trip",
+		"  L2 #speed: 30 mile*hr^-1",
+		"  resultLabel: answer",
+		"  = 30 mile*hr^-1",
+		"block 1 @line 5 ##Second",
+		"  L7: 5 km",
+		"  = 5 km",
+	],
+	"doc-row-label-without-cards": [
+		"block 0 @line 0 ##Trip",
+		"  = 1 (dimensionless)",
+		"block 1 @line 2",
+		"  L2: 5 km",
+		"  = 5 km",
+	],
+	"doc-double-hash-below-first-line": [
+		"block 0 @line 0",
+		"  L0: 5 km",
+		"  L2 ## not a row label: 1 hr / 60 min",
+		"  = 0.08333333333333333 km*hr*min^-1",
+	],
 	"change-no-space-before-unit": [
 		"block 0 @line 0",
 		"  L0: 5 km",

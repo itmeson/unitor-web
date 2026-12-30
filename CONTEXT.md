@@ -124,6 +124,18 @@ it) labels the result card:
 # speed in km/s
 ```
 
+A `## label` on the first line of a block labels the whole row. Anywhere
+else `##` is an ordinary label, so a card's label is always the line
+directly above it:
+
+```
+## Speed of light
+3*10^8 m/s
+```
+
+A block with a row label but no cards still counts as a row, so that a
+question can wait for its answer.
+
 ### Bare dimensionless numerators
 
 `1 / 5 km` is valid — the numerator `1` is a dimensionless quantity.
@@ -163,6 +175,12 @@ the URL encodes it, and every edit is a change to it.
   every keystroke; inputs inside it would lose focus each time.
 - `splitFields` / `joinFields` convert between a line and its top and
   bottom, using the parser's own rule for `/`.
+- A label being edited has one floating input too. Typing in it leaves
+  the document alone until it is finished, since a label can't change the
+  calculation. `editor.commit()` finishes whichever is open, card or
+  label, and `setLabel` in `card-ops.ts` does the text change. Always
+  write labels with `labelLine`: a label of `#1` with no space would
+  become `##1`, a row label.
 - A copied card is `carried` in `app.ts` until the user picks a
   destination. With no text cursor on screen there is no obvious "here"
   to paste at. Any other change to the document drops it.
@@ -261,7 +279,8 @@ piece and a live piece.
 - Cancelled unit spans get `text-decoration: line-through` plus a
   color class (`dimensional-cancelled-0` through `dimensional-cancelled-7`).
 - Result card has a distinct background.
-- Labels appear above their card in a small muted font.
+- Labels appear above their card in small type, and a row's label above
+  the row in bold. An empty slot shows an offer to add one.
 - Flip buttons (⇅) appear on hover, positioned absolute at the
   bottom-right of each factor card-wrap.
 

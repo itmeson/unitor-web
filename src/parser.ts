@@ -50,6 +50,10 @@ export interface ParseResult {
 	errors: ParseError[];
 	/** Label from a trailing `# label` line (no factor after it). */
 	resultLabel?: string;
+	/** Label for the whole row, from a `## label` on its first line. */
+	rowLabel?: string;
+	/** 0-based line of that `##`, even if there is no text after it. */
+	rowLabelLine?: number;
 }
 
 // A single unit term: `symbol` or `symbol^integer` (integer may be signed).
@@ -470,9 +474,19 @@ export function parseBlock(source: string, startLine = 0): ParseResult {
 	const errors: ParseError[] = [];
 	const lines = source.split('\n');
 	let pendingLabel: string | undefined;
+	let rowLabel: string | undefined;
+	let rowLabelLine: number | undefined;
+	const firstLine = lines.findIndex((l) => l.trim() !== '');
 	lines.forEach((line, i) => {
 		const absLine = startLine + i;
 		const trimmed = line.trim();
+		// Only on the first line, so a card's own label is always the line
+		// directly above it, with nothing in between.
+		if (i === firstLine && /^##(?!#)/.test(trimmed)) {
+			rowLabel = trimmed.slice(2).trim() || undefined;
+			rowLabelLine = absLine;
+			return;
+		}
 		if (!trimmed) {
 			pendingLabel = undefined;
 			return;
@@ -494,7 +508,7 @@ export function parseBlock(source: string, startLine = 0): ParseResult {
 			factors.push(result);
 		}
 	});
-	return { factors, errors, resultLabel: pendingLabel };
+	return { factors, errors, resultLabel: pendingLabel, rowLabel, rowLabelLine };
 }
 
 /** One entry in a parsed multi-block document. */
@@ -523,7 +537,7 @@ function isSeparatorLine(line: string): boolean {
  *      line itself is consumed and does not belong to either block.
  *   2. Two or more consecutive blank lines. All of them are consumed.
  *
- * Blank blocks (no factors, no trailing label) are omitted from the
+ * Blank blocks (no factors, no labels) are omitted from the
  * returned array so stray separators don't produce empty preview slots.
  * Line indices in each block's `factors` and `errors` are absolute (i.e.
  * they refer to positions in the full source) so downstream operations
@@ -540,7 +554,12 @@ export function parseDocument(source: string): DocumentBlock[] {
 		const blockLines = rawLines.slice(blockStart, endExclusive);
 		const blockSource = blockLines.join('\n');
 		const parsed = parseBlock(blockSource, blockStart);
-		if (parsed.factors.length === 0 && parsed.errors.length === 0 && !parsed.resultLabel) {
+		if (
+			parsed.factors.length === 0 &&
+			parsed.errors.length === 0 &&
+			!parsed.resultLabel &&
+			!parsed.rowLabel
+		) {
 			return;
 		}
 		blocks.push({ ...parsed, startLine: blockStart, source: blockSource });

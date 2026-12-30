@@ -104,39 +104,130 @@ export function commitDraft(draft: Draft): Committed {
 	return deleteCard(withLine(draft, draft.original), draft.line);
 }
 
+type Block = ReturnType<typeof parseDocument>[number];
+
+function blockAt(source: string, line: number): Block | undefined {
+	return [...parseDocument(source)].reverse().find((b) => b.startLine <= line);
+}
+
+/** The line after the block's last one. */
+function endOf(block: Block): number {
+	return block.startLine + block.source.split('\n').length;
+}
+
+/** Remove a row, and one separator so that its neighbours stay apart. */
+function removeRow(source: string, block: Block): Committed {
+	const lines = toLines(source);
+	const isGap = (i: number): boolean => /^\s*(-{3,}\s*)?$/.test(lines[i] ?? 'x');
+	let start = block.startLine;
+	let end = endOf(block);
+	// Take the separator after it, or the one before if it was last.
+	while (end < lines.length && isGap(end)) end++;
+	if (end === lines.length) while (start > 0 && isGap(start - 1)) start--;
+	return removeLines(lines, start, end);
+}
+
+function removeLines(lines: string[], start: number, end: number): Committed {
+	return {
+		source: [...lines.slice(0, start), ...lines.slice(end)].join('\n'),
+		map: (l) => (l < start ? l : Math.max(start, l - (end - start))),
+	};
+}
+
 /**
- * Remove a card with its label, or the whole row if it was the only one.
- * A leftover result label would otherwise linger as a row of no cards.
+ * Remove a card with its label. If it was the only one, the row goes too,
+ * since a leftover result label would linger as a row of no cards. A row
+ * with a label of its own stays, empty: the label may be the question.
  */
 export function deleteCard(source: string, line: number): Committed {
 	const lines = toLines(source);
 	const isBlank = (i: number): boolean => lines[i]?.trim() === '';
-	const isGap = (i: number): boolean => /^\s*(-{3,}\s*)?$/.test(lines[i] ?? 'x');
-	let start = line;
-	let end = line + 1;
-
-	const cards = cardLines(source);
-	const block = [...parseDocument(source)].reverse().find((b) => b.startLine <= line);
-	const blockEnd = block ? block.startLine + block.source.split('\n').length : end;
+	const block = blockAt(source, line);
 	const alone =
 		block !== undefined &&
-		cards.filter((l) => l >= block.startLine && l < blockEnd).length === 1;
+		cardLines(source).filter((l) => l >= block.startLine && l < endOf(block)).length === 1;
 	if (alone) {
-		start = block.startLine;
-		end = blockEnd;
-		// Take the separator after it, or the one before if it was last.
-		while (end < lines.length && isGap(end)) end++;
-		if (end === lines.length) while (start > 0 && isGap(start - 1)) start--;
-	} else {
-		if ((lines[start - 1] ?? '').trim().startsWith('#')) start--;
-		// Two blanks meeting would split the chain.
-		if (isBlank(start - 1) && isBlank(end)) start--;
+		if (block.rowLabel === undefined || block.rowLabelLine === undefined) {
+			return removeRow(source, block);
+		}
+		return removeLines(lines, block.rowLabelLine + 1, endOf(block));
 	}
-	lines.splice(start, end - start);
-	return {
-		source: lines.join('\n'),
-		map: (l) => (l < start ? l : Math.max(start, l - (end - start))),
-	};
+	let start = line;
+	if (start - 1 !== block?.rowLabelLine && isLabel(lines[start - 1])) start--;
+	// Two blanks meeting would split the chain.
+	if (isBlank(start - 1) && isBlank(line + 1)) start--;
+	return removeLines(lines, start, line + 1);
+}
+
+// ---------- labels ----------
+
+/**
+ * What a label belongs to. `line` is the card's own line for a factor;
+ * for a result or a whole row, any line of that row.
+ */
+export interface LabelTarget {
+	kind: 'factor' | 'result' | 'row';
+	line: number;
+}
+
+function isLabel(line: string | undefined): boolean {
+	return (line ?? '').trim().startsWith('#');
+}
+
+/**
+ * The line that holds a label. The space matters: without it a label of
+ * "#1" would be written "##1", which labels the row.
+ */
+export function labelLine(text: string, kind: LabelTarget['kind'] = 'factor'): string {
+	return `${kind === 'row' ? '##' : '#'} ${text}`;
+}
+
+export function getLabel(source: string, { kind, line }: LabelTarget): string {
+	const block = blockAt(source, line);
+	const label =
+		kind === 'row'
+			? block?.rowLabel
+			: kind === 'result'
+				? block?.resultLabel
+				: block?.factors.find((f) => f.sourceLine === line)?.label;
+	return label ?? '';
+}
+
+/** Set, change or (with empty text) remove a label. */
+export function setLabel(source: string, target: LabelTarget, text: string): Committed {
+	const { kind, line } = target;
+	const block = blockAt(source, line);
+	const wanted = text.trim();
+	if (!block || wanted === getLabel(source, target)) return { source, map: (l) => l };
+	const lines = toLines(source);
+
+	// Where the label is, or where it would go.
+	let at: number;
+	let exists: boolean;
+	if (kind === 'row') {
+		const first = block.source.split('\n').findIndex((l) => l.trim() !== '');
+		at = block.rowLabelLine ?? block.startLine + first;
+		exists = block.rowLabelLine !== undefined;
+	} else if (kind === 'factor') {
+		exists = line - 1 !== block.rowLabelLine && isLabel(lines[line - 1]);
+		at = exists ? line - 1 : line;
+	} else {
+		// It has to be the row's very last line: a blank one after it
+		// would make it a stray note.
+		let end = endOf(block);
+		while (end > block.startLine && (lines[end - 1] ?? '').trim() === '') end--;
+		lines.splice(end, endOf(block) - end);
+		exists = end - 1 !== block.rowLabelLine && isLabel(lines[end - 1]);
+		at = exists ? end - 1 : end;
+	}
+
+	if (wanted === '') {
+		if (kind === 'row' && cardLines(block.source).length === 0) return removeRow(source, block);
+		return exists ? removeLines(lines, at, at + 1) : { source, map: (l) => l };
+	}
+	lines.splice(at, exists ? 1 : 0, labelLine(wanted, kind));
+	const shift = lines.length - toLines(source).length;
+	return { source: lines.join('\n'), map: (l) => (l >= at ? l + shift : l) };
 }
 
 /** Source lines that have a card (parsed or broken), in order. */

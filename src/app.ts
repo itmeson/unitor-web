@@ -38,7 +38,7 @@ import { renderDocument, RenderCallbacks, CopyOrigin } from './render';
 import { tidyDocument } from './parser';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
-import { deleteCard, insertLines, startChain } from './card-ops';
+import { deleteCard, getLabel, insertLines, startChain } from './card-ops';
 import { CardEditor, createCardEditor } from './card-editor';
 import {
 	LibraryData,
@@ -494,6 +494,7 @@ function boot(): void {
 			onAdd: carried ? placeInRow : editor.add,
 			onNewRow: carried ? placeInNewRow : editor.addRow,
 			...(carried ? { placing: carried.from ? { from: carried.from } : {} } : {}),
+			onLabel: editor.openLabel,
 			onSave: handleSave,
 			isSaved: (rawLine, label) =>
 				label !== undefined && hasEntry(library, label, rawLine),
@@ -625,6 +626,7 @@ function boot(): void {
 		fields: $('card-fields'),
 		top: $('card-top') as HTMLInputElement,
 		bottom: $('card-bottom') as HTMLInputElement,
+		labelInput: $('label-input') as HTMLInputElement,
 		getSource: () => textarea.value,
 		update: setDocument,
 		finish: finishEdit,
@@ -671,7 +673,10 @@ function boot(): void {
 	 *    offer a remove path for unlabeled cards because they can't be
 	 *    found without a label to match on.
 	 */
-	function handleSave(rawLine: string, label: string | undefined): void {
+	function handleSave(rawLine: string, sourceLine: number): void {
+		// A label still being typed counts: label it, star it, done.
+		const line = editor.commit()(sourceLine);
+		const label = getLabel(textarea.value, { kind: 'factor', line });
 		const source = rawLine.trim();
 		if (label && hasEntry(library, label, source)) {
 			library = removeMatching(library, label, source);
@@ -1052,6 +1057,7 @@ function boot(): void {
 	// the work. Wrapped in a try/catch because some browsers restrict
 	// what's allowed during unload.
 	window.addEventListener('beforeunload', () => {
+		editor.commit();
 		if (!hasEdited) return;
 		try {
 			recordRecent();

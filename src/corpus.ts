@@ -102,7 +102,8 @@ export function describeDocument(source: string): string[] {
 		return out;
 	}
 	blocks.forEach((block, i) => {
-		out.push(`block ${i} @line ${block.startLine}`);
+		const row = block.rowLabel !== undefined ? ` ##${block.rowLabel}` : '';
+		out.push(`block ${i} @line ${block.startLine}${row}`);
 		const result = compute(block.factors);
 		for (const f of result.annotated) {
 			const label = f.label !== undefined ? ` #${f.label}` : '';
@@ -223,6 +224,17 @@ const STRUCTURE: CorpusEntry[] = [
 	},
 	{ id: 'doc-empty', from: 'structural', source: '' },
 	{ id: 'doc-only-a-label', from: 'structural', source: '# just a label' },
+	{
+		id: 'doc-row-label',
+		from: 'structural (row labels, Dec 2026)',
+		source: ['## Trip', '# speed', '30 mile/hr', '# answer', '---', '', '##Second', '5 km'].join('\n'),
+	},
+	{ id: 'doc-row-label-without-cards', from: 'structural', source: '## Trip\n---\n5 km' },
+	{
+		id: 'doc-double-hash-below-first-line',
+		from: 'structural (only a first line can label the row)',
+		source: ['5 km', '## not a row label', '1 hr / 60 min'].join('\n'),
+	},
 ];
 
 // ---------------------------------------------------------------

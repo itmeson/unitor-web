@@ -18,7 +18,7 @@
  */
 
 import { parseBlock, parseDocument, ParseError, ParseResult, UnitTerm } from './parser';
-import { PLACEHOLDER } from './card-ops';
+import { LabelTarget, PLACEHOLDER, labelLine } from './card-ops';
 import { compute, AnnotatedFactor, AnnotatedUnitTerm, AnnotatedQuantity } from './compute';
 import {
 	formatResultValue,
@@ -47,12 +47,12 @@ export type OnCopyCallback = (snippet: string, from: CopyOrigin) => void;
 
 /**
  * Callback to save (or unsave) a factor card to the library. Receives
- * the card's raw source line and its current label if any. The app
+ * the card's raw source line and where it is, to look up its label. The app
  * layer decides whether this is an add or a remove by consulting the
  * library state; the renderer only signals the click. When the card
  * has no label, the app is expected to prompt the user.
  */
-export type OnSaveCallback = (rawLine: string, label: string | undefined) => void;
+export type OnSaveCallback = (rawLine: string, sourceLine: number) => void;
 
 /**
  * Predicate: is this (rawLine, label) pair already in the library? The
@@ -73,6 +73,8 @@ export type IsSavedPredicate = (
 export type OnFixCallback = (sourceLine: number, replacement: string) => void;
 
 export interface RenderCallbacks {
+	/** Makes labels clickable, and offers one wherever there is none. */
+	onLabel?: (target: LabelTarget) => void;
 	onFlip?: OnFlipCallback;
 	/**
 	 * Adds an "Apply fix" button to any parse error that carries a
@@ -106,7 +108,7 @@ export interface RenderCallbacks {
 /** Build the snippet inserted when a factor card's copy button is clicked. */
 function factorSnippet(rawLine: string, label: string | undefined): string {
 	const factorLine = rawLine.trim();
-	if (label) return `#${label}\n${factorLine}`;
+	if (label) return `${labelLine(label)}\n${factorLine}`;
 	return factorLine;
 }
 
@@ -118,7 +120,7 @@ function resultSnippet(
 	sigFigs: number = 3
 ): string {
 	const factorLine = serializeResultAsFactorLine(value, residualUnits, sigFigs);
-	if (resultLabel) return `#${resultLabel}\n${factorLine}`;
+	if (resultLabel) return `${labelLine(resultLabel)}\n${factorLine}`;
 	return factorLine;
 }
 
@@ -179,9 +181,9 @@ function attachCopyButton(
 function attachSaveButton(
 	cardWrap: HTMLElement,
 	rawLine: string,
-	label: string | undefined,
 	saved: boolean,
-	onSave: OnSaveCallback
+	onSave: OnSaveCallback,
+	sourceLine: number
 ): void {
 	const btn = document.createElement('button');
 	btn.className = saved
@@ -200,7 +202,7 @@ function attachSaveButton(
 	});
 	btn.addEventListener('click', (e) => {
 		e.stopPropagation();
-		onSave(rawLine, label);
+		onSave(rawLine, sourceLine);
 	});
 	cardWrap.appendChild(btn);
 }
@@ -403,6 +405,35 @@ function makeEditable(card: HTMLElement, name: string, raw: string): void {
 	card.setAttribute('aria-label', `Edit ${name}: ${raw.trim()}`);
 }
 
+/**
+ * A label, or an offer to add one. `name` says what it labels. Without
+ * `onLabel` it is plain text, and nothing is drawn where there is none.
+ */
+function renderLabel(
+	parent: HTMLElement,
+	text: string | undefined,
+	target: LabelTarget,
+	name: string,
+	onLabel: RenderCallbacks['onLabel']
+): void {
+	const className = target.kind === 'row' ? 'dimensional-row-label' : 'dimensional-label';
+	if (!onLabel) {
+		if (text) child(parent, 'div', { className, text });
+		return;
+	}
+	const btn = child(parent, 'button', {
+		className: `${className}${text ? '' : ' is-empty'}`,
+		text: text ?? (target.kind === 'row' ? '+ row label' : '+ label'),
+		attrs: {
+			type: 'button',
+			'data-label': target.kind,
+			'data-label-line': String(target.line),
+			'aria-label': text ? `Edit label of ${name}: ${text}` : `Add a label to ${name}`,
+		},
+	});
+	btn.addEventListener('click', () => onLabel(target));
+}
+
 function renderAddButton(
 	parent: HTMLElement,
 	line: number,
@@ -430,8 +461,8 @@ function appendParsedBlock(
 	host: HTMLElement,
 	callbacks: RenderCallbacks
 ): void {
-	const { factors, errors, resultLabel } = parsed;
-	const { onFlip, onCopy, onDelete, onSave, onFix, onAdd, isSaved, placing } = callbacks;
+	const { factors, errors, resultLabel, rowLabel, rowLabelLine } = parsed;
+	const { onFlip, onCopy, onDelete, onSave, onFix, onAdd, onLabel, isSaved, placing } = callbacks;
 	const { sigFigs = 3 } = callbacks;
 	const isOrigin = (line: number, result: boolean): boolean =>
 		placing?.from?.line === line && placing.from.result === result;
@@ -457,6 +488,17 @@ function appendParsedBlock(
 	const nameOf = (line: number): string =>
 		onAdd ? `card ${slots.findIndex((s) => s.line === line) + 1}` : `line ${line + 1}`;
 
+	const rowLine = slots[0]?.line ?? rowLabelLine;
+	if (rowLine !== undefined) {
+		renderLabel(container, rowLabel, { kind: 'row', line: rowLine }, 'this row', onLabel);
+	}
+	// A labelled row that has no cards yet still needs a way to add one.
+	if (slots.length === 0 && rowLabelLine !== undefined && onAdd) {
+		const row = child(container, 'div', { className: 'dimensional-row' });
+		const text = placing ? '+' : '+ Add a card';
+		renderAddButton(row, rowLabelLine + 1, onAdd, text, placing !== undefined);
+	}
+
 	if (slots.length > 0) {
 		const row = child(container, 'div', { className: 'dimensional-row' });
 
@@ -478,9 +520,8 @@ function appendParsedBlock(
 				attrs: { 'data-source-line': String(f.sourceLine) },
 			});
 			if (isOrigin(slot.line, false)) cardWrap.classList.add('is-copied');
-			if (f.label) {
-				child(cardWrap, 'div', { className: 'dimensional-label', text: f.label });
-			}
+			const target: LabelTarget = { kind: 'factor', line: slot.line };
+			renderLabel(cardWrap, f.label, target, nameOf(slot.line), onLabel);
 			const card = child(cardWrap, 'div', { className: 'dimensional-card' });
 			if (onAdd) makeEditable(card, nameOf(slot.line), f.raw);
 			renderQuantityCell(card, f.numerator, 'dimensional-num');
@@ -519,7 +560,7 @@ function appendParsedBlock(
 				const saved = Boolean(
 					isSaved && isSaved(f.raw, f.label)
 				);
-				attachSaveButton(cardWrap, f.raw, f.label, saved, onSave);
+				attachSaveButton(cardWrap, f.raw, saved, onSave, slot.line);
 			}
 		});
 
@@ -533,9 +574,8 @@ function appendParsedBlock(
 
 			const resultWrap = child(row, 'div', { className: 'dimensional-card-wrap' });
 			if (isOrigin(lastLine, true)) resultWrap.classList.add('is-copied');
-			if (resultLabel) {
-				child(resultWrap, 'div', { className: 'dimensional-label', text: resultLabel });
-			}
+			const target: LabelTarget = { kind: 'result', line: lastLine };
+			renderLabel(resultWrap, resultLabel, target, 'the result', onLabel);
 			const resultCard = child(resultWrap, 'div', {
 				className: 'dimensional-card dimensional-result',
 			});

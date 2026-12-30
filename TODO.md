@@ -204,14 +204,18 @@
   making, checking and publishing one. The header collapses into the ⋮
   menu below 860px, since it overlapped beside tutorial instructions.
 
+- **Click-to-edit labels (Dec 2026).** Factors and results can be
+  labelled in place, and a new `## label` line labels a whole row. A
+  labelled row survives losing its last card. Long labels wrap instead of
+  being cut off. The star button uses a label that is still being typed.
+
 ### In progress / next
 
-- **Nothing in flight.** The syntax revision and on-card editing have both
-  shipped. The next move is classroom use: the harness can only prove
+- **Nothing in flight.** The syntax revision, on-card editing and labels
+  are done. The next move is classroom use: the harness can only prove
   that behaviour didn't regress, not that students find it easier.
 
-- **Card editing follow-ups.** Editing labels on the card (today: Edit as
-  text). Inserting a row between others, and reordering cards and rows.
+- **Card editing follow-ups.** Inserting a row between others, and reordering cards and rows.
   The open card's own units lose their cancellation colours while it is
   being typed in. Not yet tried with a screen reader.
 
@@ -229,9 +233,9 @@
   1.34`. Roughly half a day, and worth building even if that is not what
   they meant.
 
-- **`tutorials/starter_tutorial.html` is unfinished.** It is still the
-  template, with placeholder text, links and screenshots, and it is
-  deployed. Finish it or remove it. `starter_work.html` is current.
+- **A blank line at the very end drops the result label.** In Edit as
+  text, `5 km`, `# answer`, then Enter: the label disappears. Labelling
+  by clicking tidies this away. The parser could forgive it.
 
 ### Under consideration
 
@@ -318,7 +322,7 @@ changes. URL sharing encodes the entire document in the hash as
 before, which is fine for the current block sizes.
 
 Follow-ups that did not feel worth building immediately:
-- Per-block headers or collapsible regions
+- Collapsible regions (row labels now serve as headers)
 - A "jump to block" TOC if documents grow long
 - Tab UI if a single scrolling preview gets unwieldy
 
@@ -525,15 +529,15 @@ large/small magnitudes switch to scientific notation. Still open:
   input quantity and ensure the displayed result has at least as many
   as the most precise input requires (capped at the max). The current
   3 is a ceiling; add a floor derived from the inputs.
-- Make the max sig-figs count configurable (a header flag per block, a
-  URL query param, or a settings pane).
 - A stricter teaching mode that displays exactly the min sig figs of
   the inputs (the textbook rule for mult/div).
 
 ### Card labels — status
 Card annotations via a `# label` line above a factor are implemented,
-as is the trailing `# label` labeling the result card. No known
-follow-ups.
+as are the trailing `# label` for the result card and `## label` on a
+row's first line for the whole row. All three are edited in place.
+A card that can't be read shows its number instead of its label until it
+is fixed.
 
 ### Card copying — status
 Implemented: each factor card and the result card carries a ⧉ button

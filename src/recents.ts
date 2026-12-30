@@ -117,7 +117,7 @@ export function clearRecents(): RecentsData {
 
 /**
  * Produce a short human label for a recent URL. Priority:
- *  1. The first `# label` line in the source — matches the way a
+ *  1. The first `# label` or `## row label` line — matches the way a
  *     teacher or student is already annotating their work.
  *  2. Otherwise the first non-empty source line, truncated.
  *  3. Otherwise a library-size hint like "5 factors" if the URL has
@@ -169,7 +169,7 @@ export function labelForUrl(url: string): string {
 		const t = line.trim();
 		if (t.length === 0) continue;
 		if (t.startsWith('#')) {
-			const label = t.slice(1).trim();
+			const label = t.replace(/^##?/, '').trim();
 			if (label.length > 0) return truncate(label);
 			// `#` with no text — skip and keep looking for something else
 			continue;

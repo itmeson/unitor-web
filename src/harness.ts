@@ -58,10 +58,12 @@ import {
 	deleteCard,
 	draftPreview,
 	draftSource,
+	getLabel,
 	joinFields,
 	newChainDraft,
 	newDraft,
 	openDraft,
+	setLabel,
 	splitFields,
 	startChain,
 } from './card-ops';
@@ -1549,6 +1551,74 @@ test('cards: deleting any corpus card removes that card and no other', () => {
 			);
 		});
 	}
+});
+
+test('labels: set, change and remove, on cards, results and rows', () => {
+	const doc = '5 km\n1 hr / 60 min';
+	const put = (s: string, kind: 'factor' | 'result' | 'row', line: number, t: string) =>
+		setLabel(s, { kind, line }, t);
+	assertEq(put(doc, 'factor', 1, ' time ').source, '5 km\n# time\n1 hr / 60 min');
+	assertEq(put(doc, 'factor', 1, 'time').map(1), 2);
+	assertEq(put(doc, 'result', 1, 'ans').source, `${doc}\n# ans`);
+	assertEq(put(doc, 'row', 1, 'Trip').source, `## Trip\n${doc}`);
+	assertEq(put(doc, 'row', 1, 'Trip').map(1), 2);
+	assertEq(put('#old\n5 km', 'factor', 1, 'new').source, '# new\n5 km');
+	assertEq(put('#old\n5 km', 'factor', 1, '').source, '5 km');
+	assertEq(put('#old\n5 km', 'factor', 1, '').map(1), 0);
+	assertEq(put('5 km\n#r', 'result', 0, '').source, '5 km');
+	assertEq(put('##T\n5 km', 'row', 1, '').source, '5 km');
+});
+
+test('labels: the row and its first card are labelled separately', () => {
+	const both = setLabel('## Trip\n5 km', { kind: 'factor', line: 1 }, 'far').source;
+	assertEq(both, '## Trip\n# far\n5 km');
+	assertEq(setLabel(both, { kind: 'factor', line: 2 }, '').source, '## Trip\n5 km');
+	assertEq(deleteCard('## Trip\n5 km\n1 / 2 s', 1).source, '## Trip\n1 / 2 s');
+});
+
+test('labels: a result label works despite blank lines after the row', () => {
+	const done = setLabel('5 km\n\n---\n2 s', { kind: 'result', line: 0 }, 'x');
+	assertEq(done.source, '5 km\n# x\n---\n2 s');
+	assertEq(done.map(3), 3);
+	assertEq(getLabel(done.source, { kind: 'result', line: 0 }), 'x');
+	assertEq(setLabel('5 km\n', { kind: 'result', line: 0 }, 'x').source, '5 km\n# x');
+});
+
+test('labels: a labelled row outlives its last card, but not its label', () => {
+	const empty = deleteCard('1 a\n---\n## Trip\n# x\n5 km\n# r\n---\n2 b', 4);
+	assertEq(empty.source, '1 a\n---\n## Trip\n---\n2 b');
+	assertEq(empty.map(4), 3);
+	assertEq(appendIndex(empty.source, 2), 3);
+	assertEq(setLabel(empty.source, { kind: 'row', line: 2 }, '').source, '1 a\n---\n2 b');
+});
+
+test('labels: labelling anything in the corpus changes nothing else', () => {
+	const cardsOf = (s: string) => cardLines(s).map((l) => s.split('\n')[l]);
+	for (const { source } of CORPUS) {
+		for (const { factors, startLine } of parseDocument(source)) {
+			for (const kind of ['factor', 'result', 'row'] as const) {
+				const lines = factors.map((f) => f.sourceLine);
+				for (const line of kind === 'factor' ? lines : lines.length > 0 ? [startLine] : []) {
+					// "#1" must not turn a card's label into the row's.
+					for (const text of ['#1 thing', '---', '5 km', '']) {
+						const done = setLabel(source, { kind, line }, text);
+						const at = { kind, line: done.map(line) };
+						assertEq(cardsOf(done.source), cardsOf(source), source);
+						assertEq(parseDocument(done.source).length, parseDocument(source).length, source);
+						assertEq(getLabel(done.source, at), text, `${kind} ${line} in ${source}`);
+						if (kind === 'factor') {
+							assertEq(done.source.split('\n')[at.line], source.split('\n')[line], source);
+						}
+					}
+				}
+			}
+		}
+	}
+});
+
+test('labels: a row label names the entry in Recent', () => {
+	const d = encodeState('## Trip\n# x\n5 km', emptyLibrary());
+	assertEq(labelForUrl(`/?d=${d}`), 'Trip');
 });
 
 // ---------- runner ----------

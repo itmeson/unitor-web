@@ -6,20 +6,27 @@
  * detached, because the cards are rebuilt on every keystroke and inputs
  * inside them would lose focus, IME composition and (on phones) the
  * keyboard.
+ *
+ * Labels work the same way with one input of their own. Typing a label
+ * can't change the calculation, so the document is left alone until it
+ * is finished.
  */
 
 import {
 	Committed,
 	Draft,
+	LabelTarget,
 	appendIndex,
 	cardLines,
 	commitDraft,
 	draftPreview,
 	draftSource,
+	getLabel,
 	joinFields,
 	newChainDraft,
 	newDraft,
 	openDraft,
+	setLabel,
 	splitFields,
 } from './card-ops';
 import { normalizeSource, describeNormalization } from './normalize';
@@ -35,6 +42,8 @@ export interface CardEditorDeps {
 	fields: HTMLElement;
 	top: HTMLInputElement;
 	bottom: HTMLInputElement;
+	/** The floating input for whichever label is open. */
+	labelInput: HTMLInputElement;
 	getSource: () => string;
 	/** Store the document mid-edit and redraw. */
 	update: (source: string) => void;
@@ -48,6 +57,7 @@ export interface CardEditor {
 	add: (line: number) => void;
 	/** Open a new card in a new row below the others. */
 	addRow: () => void;
+	openLabel: (target: LabelTarget) => void;
 	/** End any edit in progress; translates a drawn line number. */
 	commit: () => Committed['map'];
 	/** What to draw instead of the source, while a card is open. */
@@ -59,10 +69,12 @@ export interface CardEditor {
 }
 
 export function createCardEditor(deps: CardEditorDeps): CardEditor {
-	const { preview, stage, fields, top, bottom } = deps;
+	const { preview, stage, fields, top, bottom, labelInput } = deps;
 	const ruler = document.createElement('canvas').getContext('2d');
 	let draft: Draft | null = null;
 	let before = '';
+	/** The open label. Never set at the same time as `draft`. */
+	let label: LabelTarget | null = null;
 
 	const wrapFor = (line: number): HTMLElement | null =>
 		preview.querySelector(`.dimensional-card-wrap[data-source-line="${line}"]`);
@@ -86,6 +98,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	}
 
 	function close(text?: string): Committed['map'] {
+		if (label) return closeLabel(labelInput.value);
 		if (!draft) return (l) => l;
 		const done = commitDraft(text === undefined ? draft : { ...draft, text });
 		// Cleared first: hiding the fields fires focusout, which commits.
@@ -105,6 +118,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 	function focusCard(line: number): void {
 		const target =
 			wrapFor(line)?.querySelector<HTMLElement>('.dimensional-card') ??
+			preview.querySelector<HTMLElement>(`.dimensional-add-btn[data-insert-line="${line}"]`) ??
 			preview.querySelector<HTMLElement>('.dimensional-add-btn');
 		target?.focus();
 	}
@@ -131,7 +145,57 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		begin(newChainDraft(source), source);
 	}
 
+	const labelFor = ({ kind, line }: LabelTarget): HTMLElement | null =>
+		preview.querySelector(`[data-label="${kind}"][data-label-line="${line}"]`);
+
+	function openLabel(target: LabelTarget): void {
+		const line = close()(target.line);
+		const source = deps.getSource();
+		label = { ...target, line };
+		labelInput.value = getLabel(source, label);
+		labelInput.placeholder = target.kind === 'row' ? 'Label for this row' : 'Label';
+		labelInput.setAttribute('aria-label', labelFor(label)?.getAttribute('aria-label') ?? 'Label');
+		labelInput.classList.toggle('is-row', target.kind === 'row');
+		labelInput.hidden = false;
+		deps.update(source);
+		focusField(labelInput);
+		labelFor(label)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	}
+
+	/** `text` is the finished label, or null to leave it as it was. */
+	function closeLabel(text: string | null): Committed['map'] {
+		if (!label) return (l) => l;
+		const source = deps.getSource();
+		const done = text === null ? null : setLabel(source, label, text);
+		label = null;
+		labelInput.hidden = true;
+		deps.finish(source, done?.source ?? source);
+		return done?.map ?? ((l) => l);
+	}
+
+	function float(node: HTMLElement, over: HTMLElement): void {
+		const s = stage.getBoundingClientRect();
+		const c = over.getBoundingClientRect();
+		node.style.left = `${c.left - s.left + stage.scrollLeft}px`;
+		node.style.top = `${c.top - s.top + stage.scrollTop}px`;
+		node.style.width = `${c.width}px`;
+		node.style.height = `${c.height}px`;
+	}
+
+	function placeLabel(): void {
+		const slot = label && labelFor(label);
+		if (!slot) return;
+		slot.classList.add('is-editing');
+		if (ruler) {
+			ruler.font = getComputedStyle(labelInput).font;
+			const text = labelInput.value || labelInput.placeholder;
+			slot.style.setProperty('--edit-width', `${Math.ceil(ruler.measureText(text).width)}px`);
+		}
+		float(labelInput, slot);
+	}
+
 	function place(): void {
+		placeLabel();
 		if (!draft) return;
 		const wrap = wrapFor(draft.line);
 		const card = wrap?.querySelector<HTMLElement>('.dimensional-card');
@@ -149,12 +213,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		preview
 			.querySelector<HTMLElement>(`.dimensional-error[data-source-line="${draft.line}"]`)
 			?.setAttribute('hidden', '');
-		const s = stage.getBoundingClientRect();
-		const c = card.getBoundingClientRect();
-		fields.style.left = `${c.left - s.left + stage.scrollLeft}px`;
-		fields.style.top = `${c.top - s.top + stage.scrollTop}px`;
-		fields.style.width = `${c.width}px`;
-		fields.style.height = `${c.height}px`;
+		float(fields, card);
 	}
 
 	function onInput(): void {
@@ -272,11 +331,25 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		if (note) deps.notify(note);
 	});
 
+	labelInput.addEventListener('input', placeLabel);
+	labelInput.addEventListener('focusout', () => closeLabel(labelInput.value));
+	labelInput.addEventListener('keydown', (ev) => {
+		if (!label || ev.isComposing) return;
+		if (ev.key !== 'Enter' && ev.key !== 'Escape' && ev.key !== 'Tab') return;
+		const { kind, line } = label;
+		const at = closeLabel(ev.key === 'Escape' ? null : labelInput.value)(line);
+		const slot = labelFor({ kind, line: at });
+		if (slot) slot.focus();
+		else focusCard(at);
+		// Tab carries on from the label to whatever comes after it.
+		if (ev.key !== 'Tab') ev.preventDefault();
+	});
+
 	// Keep focus while pressing anything among the cards. Otherwise blur
 	// would commit and redraw between mousedown and mouseup, removing the
 	// very thing being clicked; the click handlers commit instead.
 	preview.addEventListener('mousedown', (ev) => {
-		if (draft) ev.preventDefault();
+		if (draft || label) ev.preventDefault();
 	});
 	preview.addEventListener('click', (ev) => {
 		const target = ev.target as HTMLElement;
@@ -305,6 +378,7 @@ export function createCardEditor(deps: CardEditorDeps): CardEditor {
 		open,
 		add,
 		addRow,
+		openLabel,
 		commit: () => close(),
 		previewSource: () => (draft ? draftPreview(draft) : null),
 		place,

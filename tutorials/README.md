@@ -121,11 +121,13 @@ Students build calculations on the cards, so say what to click:
 - **+ Add a card** (empty calculator), **+** (next card in the row), and
   **+ New row** (separate calculation).
 - Click the top or bottom of a card to change it. Enter saves.
+- **+ label** above a card or result, and **+ row label** above a row,
+  add labels. They appear when the mouse is over the row, and always on a
+  touch screen. Click a label to change it.
 - **✕** deletes a card, **⇅** flips it, and **⧉** copies it: click
   **Place here** or **Place in new row** to put the copy somewhere.
 - **Edit as text** shows the cards as lines of text. It's the quickest
-  way to paste in a whole calculation or clear the calculator, and the
-  only way to change a label that's already there.
+  way to paste in a whole calculation or clear the calculator.
 - The other buttons (Syntax, Tidy, Recent, Show library, Copy share link)
   are behind a **⋮** menu when the calculator is narrow, as it is beside
   instructions on most laptops.

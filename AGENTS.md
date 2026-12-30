@@ -39,7 +39,7 @@ Start by reading, in order:
   (top and bottom of the fraction), kept outside `#preview` because that
   is rebuilt on every keystroke. Its pure half is `src/card-ops.ts`. The
   source string is still the only document; a card edit replaces one
-  line of it.
+  line of it. Labels work the same way, with an input of their own.
 - `src/normalize.ts` repairs pasted typography (U+2212, ×, superscripts,
   NBSP). Wired to `paste` events only (textarea and card inputs) — never to `input`,
   because the preview re-parses on every keystroke and `.2` is a prefix

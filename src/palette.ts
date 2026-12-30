@@ -15,6 +15,7 @@
  * copy-card button uses).
  */
 
+import { labelLine } from './card-ops';
 import type { LibraryData, LibraryEntry } from './library';
 
 export interface PaletteCallbacks {
@@ -37,7 +38,7 @@ export interface PaletteCallbacks {
 
 /** Build the source snippet the app should insert for a palette entry. */
 export function entrySnippet(entry: LibraryEntry): string {
-	return `#${entry.label}\n${entry.source}`;
+	return `${labelLine(entry.label)}\n${entry.source}`;
 }
 
 interface ElOpts {

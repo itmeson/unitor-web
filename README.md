@@ -31,7 +31,8 @@ conversion factor cancels a unit against its neighbor — `mile` cancels
 with `mile`, `hr` with `hr`, `min` with `min` — in matching colors, so a
 student can see the dimensional bookkeeping as they set it up. The
 residual units on the result card are `meters / sec`, with the numeric
-answer filled in. The `#` lines label the first and last cards.
+answer filled in. The `#` lines label the first and last cards. A `##` line on top would label
+the whole row.
 
 ## Editing cards
 
@@ -44,6 +45,10 @@ answer filled in. The `#` lines label the first and last cards.
   cursor moves to the bottom at the `1`. In `30 mile/hr` the `/` stays on
   top, because a unit follows it. A unit alone on the bottom means one
   of it: `mile` becomes `1 mile`.
+- **Label:** click **+ label** above a card or a result, or **+ row
+  label** above a whole row. With a mouse these appear when you point at
+  the row; on a touch screen they are always there. Click a label to
+  change it, and clear it to remove it.
 - **Move:** Tab goes from top to bottom to the next card, and starts a
   new card after the last one in the document. The up and down arrows
   switch halves.
@@ -52,8 +57,7 @@ answer filled in. The `#` lines label the first and last cards.
 - **Undo:** the Undo button, or Ctrl+Z when you aren't typing.
 - **Paste:** several lines pasted onto a card become several cards.
 - **Edit as text** shows the document as plain text beside the cards,
-  one card per line. Both stay in step. Use it to edit labels or paste a
-  whole document.
+  one card per line. Both stay in step. Use it to paste a whole document.
 
 ## Input syntax
 
@@ -97,8 +101,8 @@ consecutive blank lines start a new row with its own result card.
   quantity.
 - **Labels:** a `# label` line immediately before a factor attaches a
   caption above that card. A trailing `# label` at the end of a block
-  (with no factor after it) labels the result card. Labels are edited in
-  **Edit as text**.
+  (with no factor after it) labels the result card. A `## label`
+  on the first line of a block labels the whole row.
 
 Errors are reported below the row, naming the card. While a card can't be
 read, that row's result shows **?** rather than an answer that leaves the
@@ -140,7 +144,8 @@ the card for you — `km` → `1 km`, `pi m^2` → `(pi) m^2`, and a pasted
   carried into another row. While **Edit as text** is open, the copy goes
   in at the text cursor instead.
 - **Delete button (✕).** Removes a card and its label, or the whole row
-  if it was the only card. Undo brings it back.
+  if it was the only card. A row with a label of its own stays, ready for
+  new cards; clear its label to remove it. Undo brings it back.
 - **Star buttons (☆/★).** Toggle a factor into/out of the library
   palette. Unlabeled cards prompt for a label first.
 - **Library palette.** A side panel (toggled from the header) listing
