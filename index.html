@@ -299,7 +299,7 @@
 		/* The header runs out of room well before the cards do. A
 		   side-by-side tutorial gives the calculator about 60% of the
 		   window, so this applies on most laptops. */
-		@media (max-width: 860px) {
+		@media (max-width: 940px) {
 			/* Show the three-dots toggle, collapse actions into a
 			   dropdown anchored to the top-right of the header. */
 			.menu-toggle {
@@ -438,6 +438,12 @@
 				data-default-label="Copy share link"
 				title="Copy a link that brings back these cards and your library"
 			>Copy share link</button>
+			<button
+				id="print"
+				class="app-button"
+				type="button"
+				title="Print the cards, or save them as a PDF"
+			>Print</button>
 			<!-- Anchor-styled-as-button so native middle-click / cmd-click
 			     tab-management still works. href is kept in sync with the
 			     live URL by persistState in app.ts. Useful when Unitor is
@@ -529,6 +535,8 @@
 			     changes behind their back either. -->
 			<div id="paste-notice" class="paste-notice" role="status" hidden></div>
 			<div id="card-stage">
+				<!-- Only on paper. -->
+				<div class="print-header" aria-hidden="true"><span>Name</span><span>Date</span></div>
 				<div id="preview"></div>
 				<!-- The fraction used for editing any card. It sits outside
 				     #preview because that is rebuilt on every keystroke. -->

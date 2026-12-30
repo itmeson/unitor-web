@@ -35,7 +35,7 @@
  */
 
 import { renderDocument, RenderCallbacks, CopyOrigin } from './render';
-import { tidyDocument } from './parser';
+import { parseDocument, tidyDocument } from './parser';
 import { normalizeSource, describeNormalization } from './normalize';
 import { flipLine } from './parser';
 import { deleteCard, getLabel, insertLines, insertRow, startChain } from './card-ops';
@@ -1036,6 +1036,21 @@ function boot(): void {
 	textarea.addEventListener('click', markActiveLine);
 	textarea.addEventListener('keyup', markActiveLine);
 	textarea.addEventListener('focus', markActiveLine);
+
+	$('print').addEventListener('click', () => window.print());
+
+	// Also for Ctrl+P. An open card is drawn by inputs that don't print, so
+	// finish it first. The title becomes the PDF's suggested file name.
+	const pageTitle = document.title;
+	window.addEventListener('beforeprint', () => {
+		editor.commit();
+		if (carried) stopPlacing();
+		const name = parseDocument(textarea.value).find((b) => b.rowLabel)?.rowLabel;
+		if (name) document.title = `${name} - Unitor`;
+	});
+	window.addEventListener('afterprint', () => {
+		document.title = pageTitle;
+	});
 
 	shareBtn.addEventListener('click', () => {
 		void copyShareLink(shareBtn);

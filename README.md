@@ -129,6 +129,10 @@ the card for you — `km` → `1 km`, `pi m^2` → `(pi) m^2`, and a pasted
   spaces, `½` to `0.5` — and says what it changed. Paste
   `3 × 10⁸ m/s` out of a textbook and the card renders `3 × 10⁸` back.
   Runs on paste only, never while typing.
+- **Print.** Prints the cards, or saves them as a PDF from the browser's
+  print window. Buttons are left out, a row is never split across pages,
+  and there is a line for a name and date at the top. A labelled row with
+  no cards prints with space to work in. Ctrl+P does the same.
 - **Tidy.** A header button that puts every card in canonical
   spacing (`5km` → `5 km`, `1 hr/60 min` → `1 hr / 60 min`, `/ 5 km` →
   `1 / 5 km`) without changing what anything means — `3*10^8` stays

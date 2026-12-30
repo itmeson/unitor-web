@@ -80,8 +80,10 @@
 
 .dimensional-bar {
 	width: 100%;
-	height: 1px;
-	background: var(--unitor-text-normal);
+	height: 0;
+	/* A border, because browsers leave backgrounds off the page when
+	   printing, and a fraction without its bar can't be read. */
+	border-top: 1px solid var(--unitor-text-normal);
 	margin: 0.15em 0;
 }
 
@@ -1076,4 +1078,99 @@ button.dimensional-label.is-editing {
 
 .label-input[hidden] {
 	display: none;
+}
+
+/* ------------------------------------------------------------------
+   Printing, and so "Save as PDF". Only the work itself: everything you
+   click is left out, and it is black on white even in dark mode.
+   ------------------------------------------------------------------ */
+
+.print-header {
+	display: none;
+}
+
+@media print {
+	:root {
+		--unitor-text-normal: #000;
+		--unitor-text-muted: #444;
+		--unitor-text-error: #a00;
+		--unitor-background-primary: #fff;
+		--unitor-background-primary-alt: #fff;
+		--unitor-background-modifier-border: #888;
+	}
+
+	body > header,
+	.pane-header,
+	.source-pane,
+	.library-panel,
+	.paste-notice,
+	.card-fields,
+	.label-input,
+	#preview button:not(.dimensional-label, .dimensional-row-label),
+	#preview button.is-empty {
+		display: none !important;
+	}
+
+	/* On screen each pane scrolls inside the window. Undone here, or
+	   everything past the first page would be cut off. */
+	html,
+	body,
+	main.workspace,
+	.pane:has(#preview),
+	#card-stage,
+	#preview {
+		display: block !important;
+		height: auto !important;
+		min-height: 0 !important;
+		overflow: visible !important;
+		padding: 0 !important;
+		border: 0 !important;
+		background: #fff !important;
+	}
+
+	.print-header {
+		display: flex;
+		gap: 1.5rem;
+		margin-bottom: 1.25rem;
+		font-family: var(--unitor-font-text);
+		font-size: 0.95rem;
+	}
+
+	.print-header span {
+		flex: 1;
+		border-bottom: 1px solid #888;
+		padding-bottom: 0.2rem;
+	}
+
+	.print-header span:first-child {
+		flex: 2.5;
+	}
+
+	.dimensional-block {
+		break-inside: avoid;
+		padding: 0.5rem 0;
+	}
+
+	.dimensional-gap {
+		break-before: avoid;
+		padding: 0;
+	}
+
+	.dimensional-block-separator {
+		margin: 0.4rem 0;
+	}
+
+	.dimensional-card-wrap {
+		background: none !important;
+	}
+
+	/* The shading that marks the answer on screen doesn't print. */
+	.dimensional-result {
+		border: 2px solid #000;
+	}
+
+	/* A labelled row with no cards is a question: leave room to work. */
+	.is-empty-row {
+		min-height: 8rem;
+	}
 }
